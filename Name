@@ -192,3 +192,20 @@ PS A:\Share\Claims\WPC\TESTING 2\WPCv2\wpc-streamlining> .\build.bat
 1886510 INFO: checking PKG
 1886512 INFO: Building PKG because PKG-00.toc is non existent
 1886512 INFO: Building PKG (CArchive) WPCv2.3.pkg
+2387792 INFO: Building PKG (CArchive) WPCv2.3.pkg completed successfully.
+2388548 INFO: Bootloader \\erieinsurance.com\local\Shared\actuarial\Share\Claims\WPC\TESTING 2\WPCv2\wpc-streamlining\.venv\lib\site-packages\PyInstaller\bootloader\Windows-64bit-intel\run_d.exe
+2388549 INFO: checking EXE
+2388553 INFO: Building EXE because EXE-00.toc is non existent
+2388554 INFO: Building EXE from EXE-00.toc
+2388563 INFO: Copying bootloader EXE to A:\Share\Claims\WPC\TESTING 2\WPCv2\wpc-streamlining\dist\WPCv2.3.exe
+2388923 INFO: Copying icon to EXE
+2389088 INFO: Copying 0 resources to EXE
+2389088 INFO: Embedding manifest in EXE
+2389234 WARNING: Execution of 'write_manifest_to_executable' failed on attempt #1 / 20: error(5, 'EndUpdateResourceW', 'Access is denied.'). Retrying in 0.05 second(s)...
+2389317 WARNING: Execution of 'write_manifest_to_executable' failed on attempt #2 / 20: error(110, 'EndUpdateResourceW', 'The system cannot open the device or file specified.'). Retrying in 0.06 second(s)...
+2389471 INFO: Appending PKG archive to EXE
+2399796 INFO: Fixing EXE headers
+2420726 INFO: Building EXE from EXE-00.toc completed successfully.
+2421728 INFO: Build complete! The results are available in: A:\Share\Claims\WPC\TESTING 2\WPCv2\wpc-streamlining\dist
+The system cannot find the path specified.
+PS A:\Share\Claims\WPC\TESTING 2\WPCv2\wpc-streamlining> 
