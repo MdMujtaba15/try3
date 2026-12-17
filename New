@@ -1,0 +1,415 @@
+In the VS Code terminal at the bottom (it's already in the right folder), type this and press Enter:
+
+powershell
+.\build.bat
+
+The .\ is required because PowerShell doesn't run scripts from the current folder without it.
+
+This script builds your app into WPCv2.4.exe. It first deletes the dist and build folders without asking, so move out anything in them that you want to keep.
+
+If it fails:
+
+uv is not recognized: install it with winget install --id=astral-sh.uv -e, then restart VS Code.
+No module named PyInstaller: run uv add --dev pyinstaller, then build again.
+The last move line errors: change dist/WPCv2.4.exe to dist\WPCv2.4.exe. If it says the file can't be found, check that line 5 includes --name WPCv2.4 (that part is cut off in your photo).
+
+The build may take several minutes, especially from the A: drive if it's a network share. Because line 5 uses --debug=all, the finished .exe will also print lots of debug messages when run, so remove that flag for a release version.
+
+If you only want to run the app rather than build an .exe, try .\run.bat or uv run main.py.
+
+Tell me more about It first deletes the dist and build folders without asking, so move out anything in them that you want to keep.
+
+Explaining a cleanup command in a build script.
+
+It comes from line 3:
+
+bat
+call rmdir /s /q dist build
+rmdir removes folders.
+/s also removes all files and subfolders inside them.
+/q is "quiet" mode, so it doesn't ask "Are you sure?"
+dist build are the two folders it removes, inside the folder you run the script from.
+
+This deletion skips the Recycle Bin, so you can't simply restore the files.
+
+It's normally safe, because PyInstaller creates both folders: build holds temporary working files, and dist holds the finished output. Clearing them gives you a clean build without leftovers. You only need to care if someone put something there by hand, such as a config file or an older .exe. I don't see either folder in your file list, so they may not exist yet. In that case you'll just see a "cannot find the file" message, and the script carries on.
+
+To check first, run:
+
+powershell
+Get-ChildItem dist, build -Recurse -ErrorAction SilentlyContinue
+
+If nothing appears, there are no files to lose.
+
+Also watch line 6: move /y overwrites an existing WPCv2.4.exe in the project folder without asking. If you have a working copy there, back it up before building.
+
+Mode LastWriteTime Length Name ---- ------------- ------ ---- -a---- 8/14/2026
+Pasted · 1,015 lines
+
+This showed up
+
+Checking the build folder contents.
+
+The part you pasted is safe to delete. It's in build\WPCv2.3\, which holds PyInstaller's temporary files from an earlier build of version 2.3 (dated 8/14/2026). The .pyc files are compiled copies of Python libraries, and a new build recreates what it needs.
+
+This doesn't show what's in dist, though, and that's the folder that matters. It may hold a finished WPCv2.3.exe or files someone added by hand. The listing is long, so anything from dist could be further up. Check it on its own:
+
+powershell
+Get-ChildItem dist -Recurse
+"Cannot find path": there's no dist folder, so go ahead and build.
+Only an old .exe you no longer need: go ahead and build.
+Anything you want to keep: copy the whole folder first:
+powershell
+Copy-Item dist dist_backup -Recurse
+
+Then run:
+
+powershell
+.\build.bat
+
+This showed up
+
+Backing up the old exe before it gets deleted.
+
+Back this up before you build. dist contains WPCv2.3.exe (about 292 MB, built 8/14/2026), and build.bat will permanently delete it. I didn't see another copy in your project's file list, and it may be the version people are currently using.
+
+Copy it into the project folder, outside dist:
+
+powershell
+Copy-Item dist\WPCv2.3.exe .\WPCv2.3.exe
+
+Confirm the copy is there:
+
+powershell
+Get-ChildItem *.exe
+
+You should see WPCv2.3.exe with the same length, 291543998. The copy may take a moment if A: is a network drive.
+
+Once that matches, run the build:
+
+powershell
+.\build.bat
+
+It will create WPCv2.4.exe alongside your 2.3 copy. Keep 2.3 until you've tested that 2.4 works.
+
+Copy-Item dist\WPCv2.3.exe .\WPCv2.3.exe Where will it save the 2.3 version?
+
+It will save the copy in your main project folder:
+
+A:\Share\Claims\WPC\TESTING 2\WPCv2\wpc-streamlining\WPCv2.3.exe
+
+The .\ means "the folder the terminal is currently in." It will sit next to build.bat and main.py, and you should see it appear in the VS Code file list on the left.
+
+The original stays in dist, since this copies rather than moves. The build will delete that original, but your copy is outside dist and build, so line 3 won't touch it.
+
+Your backup worked. WPCv2.3.exe is in the project folder, and its length (291543998) exactly matches the original in dist.
+
+Now run the build:
+
+powershell
+.\build.bat
+
+It may take several minutes and print a lot of text. Wait until the PS A:\...> prompt comes back, and don't close VS Code in the meantime.
+
+Then check the result:
+
+powershell
+Get-ChildItem *.exe
+
+If you see both WPCv2.3.exe and WPCv2.4.exe, with a new date on 2.4, open 2.4 and test it. If 2.4 is missing, send me a photo of the last 20 or so lines, especially any that say ERROR.
+
+Is it working?
+
+Yes, it seems to be running. The cursor is on a new line and the PS A:\...> prompt hasn't come back, so the script is still busy.
+
+The blank screen is expected at this stage. It's most likely still deleting the old build folder, which has a lot of small files and can be slow on a network drive, or uv is still getting things ready. @echo off also stops the script from showing each command as it runs.
+
+For now:
+
+Leave it alone. Don't close VS Code, press Ctrl+C, or let the laptop sleep or disconnect from the A: drive.
+Watch for text. PyInstaller should start printing lines, many beginning with INFO:. WARNING: lines are often harmless.
+Wait for the prompt. When PS A:\...> reappears, the script has finished, whether or not it succeeded.
+
+The full build could take a while, since your last .exe was about 292 MB. If there's still nothing after 15 minutes, send me another photo. When it finishes, run Get-ChildItem *.exe to check for WPCv2.4.exe.
+
+PS A:\Share\Claims\WPC\TESTING 2\WPCv2\wpc-streamlining> .\build.bat
+error: Failed to spawn: PyInstaller
+  Caused by: program not found
+The system cannot find the path specified.
+PS A:\Share\Claims\WPC\TESTING 2\WPCv2\wpc-streamlining>
+
+Checking the project's build tool setup.
+
+The build didn't run because uv couldn't find PyInstaller in this project's Python environment. The second message is from the move line, since no new .exe was created.
+
+Your WPCv2.3.exe backup in the project folder isn't affected.
+
+Install PyInstaller:
+
+powershell
+uv add --dev pyinstaller
+
+This also updates pyproject.toml and uv.lock, so mention it to your team if others share this project. It needs access to a package server.
+
+If that finishes without errors, build again:
+
+powershell
+.\build.bat
+
+The commented-out conda activate wpc2 line suggests this project may have been built with Conda before. If so, the uv environment could be missing other packages too, such as en_core_web_sm. A successful build therefore isn't enough on its own, so open 2.4 and test its main features.
+
+If either command shows an error, paste it here.
+
+PS A:\Share\Claims\WPC\TESTING 2\WPCv2\wpc-streamlining> uv add --dev pyinstaller
+Resolved 95 packages in 5.71s
+Prepared 5 packages in 7.66s
+░░░░░░░░░░░░░░░░░░░░ [0/5] Installing wheels...                                                                                          warning: Failed to hardlink files; falling back to full copy. This may lead to degraded performance.
+         If the cache and target directories are on different filesystems, hardlinking may not be supported.
+         If this is intentional, set export UV_LINK_MODE=copy or use --link-mode=copy to suppress this warning.
+████████████░░░░░░░░ [3/5] pywin32-ctypes==0.2.3
+
+It's working. PyInstaller is still installing (3 of 5 packages when you copied this).
+
+The hardlink warning is harmless. uv is copying the files instead of linking them, probably because its cache and your project are on different drives. It's just slower.
+
+Wait until the PS A:\...> prompt comes back, then run:
+
+powershell
+.\build.bat
+
+If the install ends with a line starting error:, don't build yet. Paste that message here.
+
+PS A:\Share\Claims\WPC\TESTING 2\WPCv2\wpc-streamlining> uv add --dev pyinstaller
+Resolved 95 packages in 5.71s
+Prepared 5 packages in 7.66s
+░░░░░░░░░░░░░░░░░░░░ [0/5] Installing wheels...                                                                                          warning: Failed to hardlink files; falling back to full copy. This may lead to degraded performance.
+         If the cache and target directories are on different filesystems, hardlinking may not be supported.
+         If this is intentional, set export UV_LINK_MODE=copy or use --link-mode=copy to suppress this warning.
+Installed 5 packages in 1m 14s
+ + altgraph==0.17.4
+ + pefile==2023.2.7
+ + pyinstaller==6.14.2
+ + pyinstaller-hooks-contrib==2025.8
+ + pywin32-ctypes==0.2.3
+PS A:\Share\Claims\WPC\TESTING 2\WPCv2\wpc-streamlining>
+
+PyInstaller installed successfully. Before the long build, check that the language model your script bundles is available too:
+
+powershell
+uv run python -c "import en_core_web_sm; print('OK')"
+If it prints OK, run the build:
+powershell
+.\build.bat
+If it says ModuleNotFoundError, don't build yet, and paste the output here. PyInstaller could otherwise produce an .exe that fails when it needs that model.
+
+The build may sit quietly at first and can take several minutes. Wait for the PS A:\...> prompt to return, then check for the new file:
+
+powershell
+Get-ChildItem *.exe
+
+It says ok
+
+Good, the language model is there. Now run the build:
+
+powershell
+.\build.bat
+
+Leave VS Code open and wait for the PS A:\...> prompt to come back. Then run:
+
+powershell
+Get-ChildItem *.exe
+
+If WPCv2.4.exe appears, open it and test the main features. Expect a lot of debug text because of --debug=all. If it doesn't appear, paste the last 20 or so lines of the build output, including any that say ERROR or error:.
+
+PS A:\Share\Claims\WPC\TESTING 2\WPCv2\wpc-streamlining> .\build.bat
+The system cannot find the file specified.
+The system cannot find the file specified.
+10558 INFO: PyInstaller: 6.14.2, contrib hooks: 2025.8
+10560 INFO: Python: 3.10.21
+11552 INFO: Platform: Windows-10-10.0.26200-SP0
+11557 INFO: Python environment: \\erieinsurance.com\local\Shared\actuarial\Share\Claims\WPC\TESTING 2\WPCv2\wpc-streamlining\.venv
+11627 INFO: wrote A:\Share\Claims\WPC\TESTING 2\WPCv2\wpc-streamlining\WPCv2.3.spec
+
+The build is running, so let it finish. The two "cannot find the file" lines are harmless: dist and build were already removed by your first attempt.
+
+However, it's probably building under the name 2.3, not 2.4. The last line shows it wrote WPCv2.3.spec, so line 5 likely says --name WPCv2.3, while line 6 looks for WPCv2.4.exe.
+
+If so, you'll see another "cannot find" error at the end, and the new file will be dist\WPCv2.3.exe. Don't run build.bat again yet, because that would delete it.
+
+When the prompt returns, check:
+
+powershell
+Get-ChildItem dist
+
+If it shows WPCv2.3.exe with today's date, save it as 2.4:
+
+powershell
+Copy-Item dist\WPCv2.3.exe .\WPCv2.4.exe
+
+This leaves your old WPCv2.3.exe backup in the project folder untouched.
+
+Before the next build, change the --name value on line 5 to WPCv2.4. If the app displays a version number, check that too, since renaming the file doesn't change what's inside.
+
+PS A:\Share\Claims\WPC\TESTING 2\WPCv2\wpc-streamlining> .\build.bat 
+7476 INFO: PyInstaller: 6.14.2, contrib hooks: 2025.8
+7477 INFO: Python: 3.10.21
+8384 INFO: Platform: Windows-10-10.0.26200-SP0
+8385 INFO: Python environment: \\erieinsurance.com\local\Shared\actuarial\Share\Claims\WPC\TESTING 2\WPCv2\wpc-streamlining\.venv
+8440 INFO: wrote A:\Share\Claims\WPC\TESTING 2\WPCv2\wpc-streamlining\WPCv2.3.spec
+55574 INFO: Module search paths (PYTHONPATH):
+['A:\\Share\\Claims\\WPC\\TESTING '
+ '2\\WPCv2\\wpc-streamlining\\.venv\\Scripts\\PyInstaller.exe',
+ 'C:\\Users\\XH787\\AppData\\Roaming\\uv\\python\\cpython-3.10-windows-x86_64-none\\python310.zip',
+ 'C:\\Users\\XH787\\AppData\\Roaming\\uv\\python\\cpython-3.10-windows-x86_64-none\\DLLs',
+ 'C:\\Users\\XH787\\AppData\\Roaming\\uv\\python\\cpython-3.10-windows-x86_64-none\\lib',
+ 'C:\\Users\\XH787\\AppData\\Roaming\\uv\\python\\cpython-3.10-windows-x86_64-none',
+ '\\\\erieinsurance.com\\local\\Shared\\actuarial\\Share\\Claims\\WPC\\TESTING '
+ '2\\WPCv2\\wpc-streamlining\\.venv',
+ '\\\\erieinsurance.com\\local\\Shared\\actuarial\\Share\\Claims\\WPC\\TESTING '
+ '2\\WPCv2\\wpc-streamlining\\.venv\\lib\\site-packages',
+ '\\\\erieinsurance.com\\local\\Shared\\actuarial\\Share\\Claims\\WPC\\TESTING '
+ '2\\WPCv2\\wpc-streamlining\\.venv\\lib\\site-packages\\win32',
+ '\\\\erieinsurance.com\\local\\Shared\\actuarial\\Share\\Claims\\WPC\\TESTING '
+ '2\\WPCv2\\wpc-streamlining\\.venv\\lib\\site-packages\\win32\\lib',
+ '\\\\erieinsurance.com\\local\\Shared\\actuarial\\Share\\Claims\\WPC\\TESTING '
+ '2\\WPCv2\\wpc-streamlining\\.venv\\lib\\site-packages\\Pythonwin',
+ '\\\\erieinsurance.com\\local\\Shared\\actuarial\\Share\\Claims\\WPC\\TESTING '
+ '2\\WPCv2\\wpc-streamlining\\.venv\\lib\\site-packages\\setuptools\\_vendor',
+ 'A:\\Share\\Claims\\WPC\\TESTING 2\\WPCv2\\wpc-streamlining']
+67921 INFO: Appending 'datas' from .spec
+68263 INFO: checking Analysis
+68265 INFO: Building Analysis because Analysis-00.toc is non existent
+68266 INFO: Running Analysis Analysis-00.toc
+68266 INFO: Target bytecode optimization level: 0
+68266 INFO: Initializing module dependency graph...
+68271 INFO: Initializing module graph hook caches...
+68671 INFO: Analyzing modules for base_library.zip ...
+
+This is normal, so let it keep running. It's now working out which libraries to bundle. Long pauses are expected, especially on a network drive, and there's no error in what you pasted.
+
+It's still building as 2.3 (see the WPCv2.3.spec line). The last line, move, will therefore probably fail to find WPCv2.4.exe, but the new app should still be in dist.
+
+When the PS A:\...> prompt returns, don't rerun the build. Run:
+
+powershell
+Get-ChildItem dist
+
+If WPCv2.3.exe is there with today's date, run:
+
+powershell
+Copy-Item dist\WPCv2.3.exe .\WPCv2.4.exe
+
+Then open WPCv2.4.exe and test it. Your old 2.3 backup in the project folder stays as it is.
+
+If the build ends with ERROR or a Traceback, or dist has no new file, paste the last 20 or so lines here.
+
+PS A:\Share\Claims\WPC\TESTING 2\WPCv2\wpc-streamlining> .\build.bat 7476 INFO: PyInstaller: 6.14.2, contrib hooks: 2025.8 7477 INFO: Python: 3.10.21 8384 INFO: Platform: Windows-10-10.0.26200-SP0 8385 INFO: Python environment: \\erieinsura
+Pasted · 58 lines
+
+The build is progressing normally, with no errors so far. It's now processing large libraries (NumPy, pandas, SciPy), which is often slow over a network drive.
+
+The numbers at the start of each line are milliseconds since the build began, so 278299 means about 4½ minutes in. It may run a good while longer, and long pauses don't mean it's stuck.
+
+Keep VS Code open, stay connected to the network, and don't let the laptop sleep. Wait for the PS A:\...> prompt, then run:
+
+powershell
+Get-ChildItem dist
+
+Don't rerun build.bat yet. Send me the output of that command along with the last 20 or so lines of the build.
+
+I was thinking of leaving it for the rest of the night since it might take some more time
+
+That's fine, as long as the laptop stays awake and connected. Before you leave it:
+
+Plug in the charger.
+Turn off sleep while plugged in: go to Settings > System > Power & battery and set sleep to Never. If your company locks this setting, the laptop may sleep anyway.
+Keep the lid open, since closing it may put the laptop to sleep.
+Stay connected to the network or VPN, because the project is on the A: drive. A VPN that times out overnight could make the build fail.
+Leave VS Code open. You can lock the screen with Windows + L, which doesn't stop the build.
+
+In the morning, once you see the PS A:\...> prompt, don't rerun build.bat. Run:
+
+powershell
+Get-ChildItem dist
+
+If WPCv2.3.exe is there with a new date and the build output ends successfully, copy it as 2.4:
+
+powershell
+Copy-Item dist\WPCv2.3.exe .\WPCv2.4.exe
+
+If the laptop restarted or the build stopped with an error, paste what you see. Your old WPCv2.3.exe backup in the project folder isn't touched by the build.
+
+PS A:\Share\Claims\WPC\TESTING 2\WPCv2\wpc-streamlining> .\build.bat 7476 INFO: PyInstaller: 6.14.2, contrib hooks: 2025.8 7477 INFO: Python: 3.10.21 8384 INFO: Platform: Windows-10-10.0.26200-SP0 8385 INFO: Python environment: \\erieinsura
+Pasted · 194 lines
+
+Good news: it's almost done. It reached Building PKG after about 31 minutes, so you may not need to leave it overnight.
+
+This step packs everything into one file and can sit silently for several minutes or more. After it, PyInstaller builds the .exe itself. Leave it running until the PS A:\...> prompt returns.
+
+The warnings so far don't stop the build:
+
+scipy.special._cdflib not found: usually harmless.
+tbb12.dll not found: only matters if the app uses Numba's TBB parallel threading.
+Pydantic and pkg_resources warnings: notices about experimental or outdated features.
+
+A final "cannot find the file" message is also expected, because line 6 is looking for 2.4 while the build creates 2.3.
+
+When the prompt is back, run:
+
+powershell
+Get-ChildItem dist
+
+If WPCv2.3.exe is there with today's date and there's no ERROR or Traceback at the end, copy it:
+
+powershell
+Copy-Item dist\WPCv2.3.exe .\WPCv2.4.exe
+
+Then open 2.4 and test the main features, especially anything that processes text or draws charts.
+
+PS A:\Share\Claims\WPC\TESTING 2\WPCv2\wpc-streamlining> .\build.bat 7476 INFO: PyInstaller: 6.14.2, contrib hooks: 2025.8 7477 INFO: Python: 3.10.21 8384 INFO: Platform: Windows-10-10.0.26200-SP0 8385 INFO: Python environment: \\erieinsura
+Pasted · 211 lines
+Build finished; checking the move step.
+
+The build succeeded 🎉 It took about 40 minutes and ended with Build complete!, so you don't need to leave it overnight.
+
+The final "cannot find the path" message is the expected one: line 6 looked for WPCv2.4.exe, but the build created dist\WPCv2.3.exe. The two "Access is denied" warnings were retries, and the build carried on successfully.
+
+Save the new build as 2.4:
+
+powershell
+Copy-Item dist\WPCv2.3.exe .\WPCv2.4.exe
+
+Then run it from the terminal, so any error messages stay visible:
+
+powershell
+.\WPCv2.4.exe
+
+It may be slow to open and will print lots of debug text, which is normal for this kind of build. Test the main features, especially text processing, charts and file exports. If something crashes, paste the last lines, starting from Traceback if there is one.
+
+Before anyone else gets it:
+
+In build.bat, change --name WPCv2.3 to --name WPCv2.4 on line 5, so the names match next time.
+Remove --debug=all and rebuild for a clean release version.
+Check that any version number shown inside the app says 2.4.
+PyiFrozenFinder(C:\Users\XH787\AppData\Local\Temp\_MEI117482\pydantic\_internal): find_spec: called with fullname='pydantic._internal._validators', target='pydantic._internal._validators' PyiFrozenFinder(C:\Users\XH787\AppData\Local\Temp\_M
+Pasted · 3,867 lines
+
+Check if 2.4 is working
+
+2.4 gets through startup with no errors in what you pasted. The language model, the app window code and the SAS libraries all loaded, and the last lines (par_dir, grand_dir, path_type network) appear to be your app's own messages. The many not found lines are normal debug output.
+
+This doesn't yet show that it works, because nothing here shows a SAS connection or a job running. Check these:
+
+Window: did the app open, and do its menus and buttons respond?
+SAS job: run one small job with test data. SAS connection problems often appear only at this point.
+Results: compare the output with what 2.3 produces for the same input. Make sure neither run overwrites real files or the other's output.
+Errors: watch the terminal for Traceback, Error or Exception. If one appears, paste from Traceback down.
+
+To confirm you have a new 2.4 file, run this in a second terminal:
+
+powershell
+Get-ChildItem *.exe
+
+WPCv2.4.exe should show today's date.
+
+Once the tests pass, remove --debug=all from build.bat, change --name to WPCv2.4 and rebuild. That gets rid of all this startup text.
