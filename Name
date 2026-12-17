@@ -1,20 +1,8 @@
-
 PS A:\Share\Claims\WPC\TESTING 2\WPCv2\wpc-streamlining> .\build.bat
-error: Failed to spawn: `PyInstaller`
-  Caused by: program not found
-The system cannot find the path specified.
-PS A:\Share\Claims\WPC\TESTING 2\WPCv2\wpc-streamlining> 
-
-PS A:\Share\Claims\WPC\TESTING 2\WPCv2\wpc-streamlining> uv add --dev pyinstaller
-Resolved 95 packages in 5.71s
-Prepared 5 packages in 7.66s
-░░░░░░░░░░░░░░░░░░░░ [0/5] Installing wheels...                                                                                          warning: Failed to hardlink files; falling back to full copy. This may lead to degraded performance.
-         If the cache and target directories are on different filesystems, hardlinking may not be supported.
-         If this is intentional, set `export UV_LINK_MODE=copy` or use `--link-mode=copy` to suppress this warning.
-Installed 5 packages in 1m 14s
- + altgraph==0.17.4
- + pefile==2023.2.7
- + pyinstaller==6.14.2
- + pyinstaller-hooks-contrib==2025.8
- + pywin32-ctypes==0.2.3
-PS A:\Share\Claims\WPC\TESTING 2\WPCv2\wpc-streamlining> 
+The system cannot find the file specified.
+The system cannot find the file specified.
+10558 INFO: PyInstaller: 6.14.2, contrib hooks: 2025.8
+10560 INFO: Python: 3.10.21
+11552 INFO: Platform: Windows-10-10.0.26200-SP0
+11557 INFO: Python environment: \\erieinsurance.com\local\Shared\actuarial\Share\Claims\WPC\TESTING 2\WPCv2\wpc-streamlining\.venv
+11627 INFO: wrote A:\Share\Claims\WPC\TESTING 2\WPCv2\wpc-streamlining\WPCv2.3.spec
