@@ -1,8 +1,34 @@
-PS A:\Share\Claims\WPC\TESTING 2\WPCv2\wpc-streamlining> .\build.bat
-The system cannot find the file specified.
-The system cannot find the file specified.
-10558 INFO: PyInstaller: 6.14.2, contrib hooks: 2025.8
-10560 INFO: Python: 3.10.21
-11552 INFO: Platform: Windows-10-10.0.26200-SP0
-11557 INFO: Python environment: \\erieinsurance.com\local\Shared\actuarial\Share\Claims\WPC\TESTING 2\WPCv2\wpc-streamlining\.venv
-11627 INFO: wrote A:\Share\Claims\WPC\TESTING 2\WPCv2\wpc-streamlining\WPCv2.3.spec
+PS A:\Share\Claims\WPC\TESTING 2\WPCv2\wpc-streamlining> .\build.bat 
+7476 INFO: PyInstaller: 6.14.2, contrib hooks: 2025.8
+7477 INFO: Python: 3.10.21
+8384 INFO: Platform: Windows-10-10.0.26200-SP0
+8385 INFO: Python environment: \\erieinsurance.com\local\Shared\actuarial\Share\Claims\WPC\TESTING 2\WPCv2\wpc-streamlining\.venv
+8440 INFO: wrote A:\Share\Claims\WPC\TESTING 2\WPCv2\wpc-streamlining\WPCv2.3.spec
+55574 INFO: Module search paths (PYTHONPATH):
+['A:\\Share\\Claims\\WPC\\TESTING '
+ '2\\WPCv2\\wpc-streamlining\\.venv\\Scripts\\PyInstaller.exe',
+ 'C:\\Users\\XH787\\AppData\\Roaming\\uv\\python\\cpython-3.10-windows-x86_64-none\\python310.zip',
+ 'C:\\Users\\XH787\\AppData\\Roaming\\uv\\python\\cpython-3.10-windows-x86_64-none\\DLLs',
+ 'C:\\Users\\XH787\\AppData\\Roaming\\uv\\python\\cpython-3.10-windows-x86_64-none\\lib',
+ 'C:\\Users\\XH787\\AppData\\Roaming\\uv\\python\\cpython-3.10-windows-x86_64-none',
+ '\\\\erieinsurance.com\\local\\Shared\\actuarial\\Share\\Claims\\WPC\\TESTING '
+ '2\\WPCv2\\wpc-streamlining\\.venv',
+ '\\\\erieinsurance.com\\local\\Shared\\actuarial\\Share\\Claims\\WPC\\TESTING '
+ '2\\WPCv2\\wpc-streamlining\\.venv\\lib\\site-packages',
+ '\\\\erieinsurance.com\\local\\Shared\\actuarial\\Share\\Claims\\WPC\\TESTING '
+ '2\\WPCv2\\wpc-streamlining\\.venv\\lib\\site-packages\\win32',
+ '\\\\erieinsurance.com\\local\\Shared\\actuarial\\Share\\Claims\\WPC\\TESTING '
+ '2\\WPCv2\\wpc-streamlining\\.venv\\lib\\site-packages\\win32\\lib',
+ '\\\\erieinsurance.com\\local\\Shared\\actuarial\\Share\\Claims\\WPC\\TESTING '
+ '2\\WPCv2\\wpc-streamlining\\.venv\\lib\\site-packages\\Pythonwin',
+ '\\\\erieinsurance.com\\local\\Shared\\actuarial\\Share\\Claims\\WPC\\TESTING '
+ '2\\WPCv2\\wpc-streamlining\\.venv\\lib\\site-packages\\setuptools\\_vendor',
+ 'A:\\Share\\Claims\\WPC\\TESTING 2\\WPCv2\\wpc-streamlining']
+67921 INFO: Appending 'datas' from .spec
+68263 INFO: checking Analysis
+68265 INFO: Building Analysis because Analysis-00.toc is non existent
+68266 INFO: Running Analysis Analysis-00.toc
+68266 INFO: Target bytecode optimization level: 0
+68266 INFO: Initializing module dependency graph...
+68271 INFO: Initializing module graph hook caches...
+68671 INFO: Analyzing modules for base_library.zip ...
