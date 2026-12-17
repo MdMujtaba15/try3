@@ -32,3 +32,27 @@ PS A:\Share\Claims\WPC\TESTING 2\WPCv2\wpc-streamlining> .\build.bat
 68266 INFO: Initializing module dependency graph...
 68271 INFO: Initializing module graph hook caches...
 68671 INFO: Analyzing modules for base_library.zip ...
+87758 INFO: Processing standard module hook 'hook-heapq.py' from '\\\\erieinsurance.com\\local\\Shared\\actuarial\\Share\\Claims\\WPC\\TESTING 2\\WPCv2\\wpc-streamlining\\.venv\\lib\\site-packages\\PyInstaller\\hooks'
+87995 INFO: Processing standard module hook 'hook-encodings.py' from '\\\\erieinsurance.com\\local\\Shared\\actuarial\\Share\\Claims\\WPC\\TESTING 2\\WPCv2\\wpc-streamlining\\.venv\\lib\\site-packages\\PyInstaller\\hooks'
+97797 INFO: Processing standard module hook 'hook-pickle.py' from '\\\\erieinsurance.com\\local\\Shared\\actuarial\\Share\\Claims\\WPC\\TESTING 2\\WPCv2\\wpc-streamlining\\.venv\\lib\\site-packages\\PyInstaller\\hooks'
+104495 INFO: Caching module dependency graph...
+104965 INFO: Looking for Python shared library...
+105097 INFO: Using Python shared library: C:\Users\XH787\AppData\Roaming\uv\python\cpython-3.10-windows-x86_64-none\python310.dll
+105098 INFO: Analyzing A:\Share\Claims\WPC\TESTING 2\WPCv2\wpc-streamlining\main.py
+105279 INFO: Processing pre-find-module-path hook 'hook-tkinter.py' from '\\\\erieinsurance.com\\local\\Shared\\actuarial\\Share\\Claims\\WPC\\TESTING 2\\WPCv2\\wpc-streamlining\\.venv\\lib\\site-packages\\PyInstaller\\hooks\\pre_find_module_path'
+105446 INFO: TclTkInfo: initializing cached Tcl/Tk info...
+110434 INFO: Processing standard module hook 'hook-_tkinter.py' from '\\\\erieinsurance.com\\local\\Shared\\actuarial\\Share\\Claims\\WPC\\TESTING 2\\WPCv2\\wpc-streamlining\\.venv\\lib\\site-packages\\PyInstaller\\hooks'
+111006 INFO: Processing standard module hook 'hook-babel.py' from '\\\\erieinsurance.com\\local\\Shared\\actuarial\\Share\\Claims\\WPC\\TESTING 2\\WPCv2\\wpc-streamlining\\.venv\\lib\\site-packages\\PyInstaller\\hooks'
+136624 INFO: Processing pre-safe-import-module hook 'hook-typing_extensions.py' from '\\\\erieinsurance.com\\local\\Shared\\actuarial\\Share\\Claims\\WPC\\TESTING 2\\WPCv2\\wpc-streamlining\\.venv\\lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+136829 INFO: SetuptoolsInfo: initializing cached setuptools info...
+180461 INFO: Processing standard module hook 'hook-multiprocessing.util.py' from '\\\\erieinsurance.com\\local\\Shared\\actuarial\\Share\\Claims\\WPC\\TESTING 2\\WPCv2\\wpc-streamlining\\.venv\\lib\\site-packages\\PyInstaller\\hooks'
+181545 INFO: Processing standard module hook 'hook-xml.py' from '\\\\erieinsurance.com\\local\\Shared\\actuarial\\Share\\Claims\\WPC\\TESTING 2\\WPCv2\\wpc-streamlining\\.venv\\lib\\site-packages\\PyInstaller\\hooks'
+182895 INFO: Processing standard module hook 'hook-pytz.py' from '\\\\erieinsurance.com\\local\\Shared\\actuarial\\Share\\Claims\\WPC\\TESTING 2\\WPCv2\\wpc-streamlining\\.venv\\lib\\site-packages\\PyInstaller\\hooks'
+186014 INFO: Processing standard module hook 'hook-difflib.py' from '\\\\erieinsurance.com\\local\\Shared\\actuarial\\Share\\Claims\\WPC\\TESTING 2\\WPCv2\\wpc-streamlining\\.venv\\lib\\site-packages\\PyInstaller\\hooks'
+186491 INFO: Processing standard module hook 'hook-platform.py' from '\\\\erieinsurance.com\\local\\Shared\\actuarial\\Share\\Claims\\WPC\\TESTING 2\\WPCv2\\wpc-streamlining\\.venv\\lib\\site-packages\\PyInstaller\\hooks'
+186714 INFO: Processing standard module hook 'hook-sysconfig.py' from '\\\\erieinsurance.com\\local\\Shared\\actuarial\\Share\\Claims\\WPC\\TESTING 2\\WPCv2\\wpc-streamlining\\.venv\\lib\\site-packages\\PyInstaller\\hooks'
+187528 INFO: Processing standard module hook 'hook-zoneinfo.py' from '\\\\erieinsurance.com\\local\\Shared\\actuarial\\Share\\Claims\\WPC\\TESTING 2\\WPCv2\\wpc-streamlining\\.venv\\lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+188812 INFO: Processing standard module hook 'hook-numpy.py' from '\\\\erieinsurance.com\\local\\Shared\\actuarial\\Share\\Claims\\WPC\\TESTING 2\\WPCv2\\wpc-streamlining\\.venv\\lib\\site-packages\\PyInstaller\\hooks'
+199227 INFO: Processing standard module hook 'hook-charset_normalizer.py' from '\\\\erieinsurance.com\\local\\Shared\\actuarial\\Share\\Claims\\WPC\\TESTING 2\\WPCv2\\wpc-streamlining\\.venv\\lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+201104 INFO: Processing standard module hook 'hook-pandas.py' from '\\\\erieinsurance.com\\local\\Shared\\actuarial\\Share\\Claims\\WPC\\TESTING 2\\WPCv2\\wpc-streamlining\\.venv\\lib\\site-packages\\PyInstaller\\hooks'
+278299 INFO: Processing standard module hook 'hook-scipy.py' from '\\\\erieinsurance.com\\local\\Shared\\actuarial\\Share\\Claims\\WPC\\TESTING 2\\WPCv2\\wpc-streamlining\\.venv\\lib\\site-packages\\PyInstaller\\hooks'
