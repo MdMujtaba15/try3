@@ -1,833 +1,916 @@
-/*Liability SAS Script 2: Model Score Code FINAL */
+/*Subro SAS Script 2: Model Score Code FINAL */
 
 /*Data Input*/
-proc print data=LIABPR.INTERNALSERVICESSCORED (obs=20);
-    var CLM_NTRL_ID EXPSR_NTRL_ID Notes_LST_UPD_DT;
-run;
-
-PROC IMPORT DATAFILE='/ere/local/shared/actuarial/Share/Claims/WPC/TESTING 2/Liability/Workload SAS programs/History Liability Completed Exposure.xlsx'
+PROC IMPORT DATAFILE='/ere/local/shared/actuarial/Share/Claims/WPC/TESTING 2/Subrogation/Subro Activity.xlsx'
 	DBMS=XLSX
 	REPLACE
-	OUT=Exposures_Completed;
+	OUT=Claim_Acts_New_Completed;
 	GETNAMES=YES;
 RUN;
 
-PROC IMPORT DATAFILE='/ere/local/shared/actuarial/Share/Claims/WPC/TESTING 2/Liability/Workload SAS programs/History Liability New Exposure.xlsx'
+PROC IMPORT DATAFILE='/ere/local/shared/actuarial/Share/Claims/WPC/TESTING 2/Subrogation/history Subro Open Activity Tasks.xlsx'
 	DBMS=XLSX
 	REPLACE
-	OUT=Exposures_New;
+	OUT=Claim_Acts_Open;
 	GETNAMES=YES;
 RUN;
 
-data monthend_Liab_Exposure;
-	set Exposures_Completed Exposures_New;
-run;
 
+/*combined above files*/
+/*Need to update Column names*/
+data Subro_Claims;
+	set Claim_Acts_New_Completed Claim_Acts_Open (DROP=Claim_NtrlID ClaimCnt ActEndDt StartDt);
+
+	format payperiodEnd_dt MMDDYY10.;
+;
+run;
 
 /* NOW RUN QUERY ONLY ON THE CLAIMS WE NEED TO SCORE */
 LIBNAME CCDS ORACLE PATH=CDEP1 SCHEMA=BRFADM Authdomain=Oracle_Auth_CCDS;
+options validvarname=v7;
 
-/* CLAIM TABLE (CCDS.CLM) */
-
-proc sql noprint;
-create table 
-    InternalServicesScored
-as select distinct
-	CLM.CLM_NTRL_ID,
-	CLM.POL_NTRL_ID,
-	CLM.CLM_NR as CLAIMNUMBER label='CLAIMNUMBER',
-	CLM.RPT_DT,
-	CLM.LOSS_DT,
-	CLM.CRT_DT,
-	CLM.FLG_TYP_DC,
-	CLM.FNOL_SRVY_IN,
-	CLM.INSD_FLT_TYP_DC,
-	CLM.JURIS_STATE_DC,
-	CLM.LOSS_CAUS_DC,
-	CLM.RPT_BY_DC,
-	CLM.SGMNT_DC,
-	CLM.SPCL_INVSTN_UNT_STT_DC,
-	CLM.TIER_TYP_DC
-
-from
-	/* MAIN CLAIM TABLE */
-	CCDS.CLM as CLM
-
-where
-	CLM.CRNT_REC_IN = 'Y' 
-		AND CLM.REC_RET_IN = 'N'		
-		AND strip(CLM.CLM_NR) in (select CLM_NR from monthend_Liab_Exposure);
-	
+/*create table of claim numbers and IDs - 78,812*/
+Proc Sql;
+	create table Subro_Claims as 
+		Select Distinct
+			SC.ClaimNu as CLM_NR
+			,C.CLM_NTRL_ID
+		From
+			work.Subro_Claims SC
+		left join ccds.CLM C on SC.ClaimNu = C.CLM_NR and C.CRNT_REC_IN = 'Y' and C.REC_RET_IN = 'N'
+			Where
+				SC.Payperioddate >= mdy(01,01,2023)
+				and SC.ClaimNu not like '10%' /*Remove Old CMS claims - only a handful of them and they cause a lot of issues due to not having all the same data as ECC claims*/
+	and SC.ClaimNu not like '010%'
+	and SC.ClaimNu not like '500%'
+	and SC.ClaimNu not like '000%'
+	;
 quit;
 
-/* INCIDENT TABLE (CCDS.INCID) */
+/*Create macros and such for passing Subro_Claims directly into Oracle queries*/
+DATA Update_Claims;
+	SET Subro_Claims NOBS=TOTOBS;
+	RETAIN Counter Bin;
+	FORMAT Bin 3.;
+	FORMAT Counter 4.;
 
-LIBNAME CCDS ORACLE PATH=CDEP1 SCHEMA=BRFADM Authdomain=Oracle_Auth_CCDS;
-proc sql noprint;
-create table 
-    InternalServicesScored
-as select distinct a.*,
-	INCID.FRST_ISO_SEND_DT,
-	INCID.HIT_AND_RUN_IN,
-	INCID.TORT_OPT_DC,
-	INCID.INCID_NTRL_ID
-from
-	InternalServicesScored as a
+	IF _N_ = 1 THEN
+		counter=1;
+	ELSE IF counter >= 1000 THEN
+		counter=1;
+	ELSE counter+1;
 
-LEFT JOIN CCDS.INCID as INCID ON a.CLM_NTRL_ID = INCID.CLM_NTRL_ID
-	AND INCID.REC_RET_IN = 'N' 
-	AND INCID.CRNT_REC_IN = 'Y';
-quit;
+	IF _N_ = 1 THEN
+		bin=1;
+	ELSE IF counter = 1    	THEN
+		bin+1;
+	ELSE bin+0;
 
-/* EXPOSURE TABLE (CCDS.EXPSR) */
-
-LIBNAME CCDS ORACLE PATH=CDEP1 SCHEMA=BRFADM Authdomain=Oracle_Auth_CCDS;
-proc sql noprint;
-create table 
-    InternalServicesScored
-as select distinct a.*,
-	EXPSR.CLMT_ID,
-	EXPSR.EXPSR_NTRL_ID,
-	EXPSR.EXPSR_TIER_DC,
-	EXPSR.EXPSR_TYP_DC,
-	EXPSR.EXPSR_CLMT_NR,
-	EXPSR.EXPSR_NTRL_ID,
-	EXPSR.COV_NTRL_ID,
-	EXPSR.CLS_DT	as Expo_CloseDate
-from
-	InternalServicesScored as a
-
-LEFT JOIN CCDS.EXPSR as EXPSR ON a.CLM_NTRL_ID = EXPSR.CLM_NTRL_ID
-		AND a.INCID_NTRL_ID = EXPSR.INCID_NTRL_ID
-	    AND EXPSR.REC_RET_IN = 'N' 
-	    AND EXPSR.CRNT_REC_IN = 'Y'
-
-		AND EXPSR.EXPSR_NTRL_ID in (select EXPSR_NTRL_ID from monthend_Liab_Exposure);
-quit;
-data InternalServicesScored;
-	set InternalServicesScored;
-	where EXPSR_NTRL_ID ne .;
-run; 
-
-/* ADJUSTER TABLE (CCDS.EXPSR) */
-
-LIBNAME CCDS ORACLE PATH=CDEP1 SCHEMA=BRFADM Authdomain=Oracle_Auth_CCDS;
-proc sql noprint;
-create table 
-    InternalServicesScored
-as select distinct a.*,
-	EXPSR_HRCHY_MV.ADJ_POS_DC,
-	EXPSR_HRCHY_MV.USR_RPT_BRNCH_DC,
-	EXPSR_HRCHY_MV.EXPSR_ASGN_USR_ID,
-	EXPSR_HRCHY_MV.EXPSR_STRT_DT  	as Adj_Expo_StartDate,
-	EXPSR_HRCHY_MV.EXPSR_END_DT		as Adj_Expo_EndDate,
-
-	/* GROUP LIABILITY ADJUSTERS */
-	case 
-		when EXPSR_HRCHY_MV.ADJ_POS_DC in('Liability Specialist','Liability Specailist','Liabilty Specialist') then 'Liability Specialist'
-		when EXPSR_HRCHY_MV.ADJ_POS_DC in('Commercial Liab Claims Spct','Commercial Liability Claims Specialist','Commercial Liability Specialist','COMMERCIAL LIABILITY SPECIALIST',
-										'Commercial Liability  Specialist','Commercial Liability Spct','Liability Specialist-Commercial','Liability Specialist-Commerical') then 'Commercial Liability Specialist'
-		when EXPSR_HRCHY_MV.ADJ_POS_DC in('Liability Adjuster','Sr Liability Adjuster') then 'Liability Adjuster'
-		when EXPSR_HRCHY_MV.ADJ_POS_DC in('UM/UIM Claims Adjuster','UM/UIM Claims Specialist','UM/UIM Adjuster','UM/UIM Specialist') then 'UM/UIM Specialist'
-		when EXPSR_HRCHY_MV.ADJ_POS_DC in('Sr Commercial Claims and Litigation Specialist','Sr Commercial Liability Specialist','Sr Commercial Claims & Litigation Specialist') then 'Sr Commercial Claims and Litigation Specialist'
-		
-		else 'Z_Other'
-	end as Adjuster_Type
-
-from
-	InternalServicesScored as a
-
-	LEFT JOIN CCDS.EXPSR_HRCHY_MV as EXPSR_HRCHY_MV ON a.EXPSR_NTRL_ID = EXPSR_HRCHY_MV.EXPSR_NTRL_ID;
-
-quit;
-
-/* RESTRICTIONS */
-
-data InternalServicesScored;
-	set InternalServicesScored;
-	CLM_CLMT_NR = ClaimNumber||EXPSR_CLMT_NR;
-	where Adjuster_Type not in ('Z_Other') and EXPSR_TYP_DC not in ('TimeLoss','WCInjuryDamage','EmployerLiability') and EXPSR_CLMT_NR ne .;
-run;
-
-/* CONTACT? TABLE (CCDS.CNTC) */
-
-LIBNAME CCDS ORACLE PATH=CDEP1 SCHEMA=BRFADM Authdomain=Oracle_Auth_CCDS;
-
-proc sql noprint;
-	create table 
-		CNTC
-	as
-	select CNTC.CNTC_NTRL_ID,
-					CNTC.BRTH_DT,
-					CNTC.SBTYP_DC
-		
-	from
-		CCDS.CNTC as CNTC
-	where
-		CNTC.CNTC_NTRL_ID in (select CLMT_ID from InternalServicesScored)
-									AND CNTC.REC_RET_IN = 'N' 
-	    							AND CNTC.CRNT_REC_IN = 'Y'
-	order by 
-		CNTC.CNTC_NTRL_ID;
-quit;
-
-/* merge */
-
-proc sql;
-	create table InternalServicesScored as
-	select a.*, b.*
-	from InternalServicesScored as a left join CNTC as b
-	on a.CLMT_ID = b.CNTC_NTRL_ID;
-quit;
-
-/* CORPORATE REFERRAL TABLE (home office evaluations) (CCDS.CORP_REFL) */
-
-LIBNAME CCDS ORACLE PATH=CDEP1 SCHEMA=BRFADM Authdomain=Oracle_Auth_CCDS;
-proc sql noprint;
-create table 
-    InternalServicesScored
-as select distinct a.*,
-	CORP_REFL.PNTV_DMG_CNT_IN
-
-from
-	InternalServicesScored as a
-
-LEFT JOIN CCDS.CORP_REFL as CORP_REFL ON a.EXPSR_NTRL_ID = CORP_REFL.EXPSR_NTRL_ID
-		AND CORP_REFL.REC_RET_IN = 'N'
-		AND CORP_REFL.CRNT_REC_IN = 'Y';
-
-quit;
-
-/* EVALUATION TABLE- Colossus (CCDS.EVAL) */
-
-LIBNAME CCDS ORACLE PATH=CDEP1 SCHEMA=BRFADM Authdomain=Oracle_Auth_CCDS;
-proc sql noprint;
-create table 
-    InternalServicesScored
-as select distinct a.*,
-	EVAL.LIEN_IN,
-	EVAL.CT_SCAN_IN
-
-from
-	InternalServicesScored as a
-
-LEFT JOIN CCDS.EVAL as EVAL ON a.EXPSR_NTRL_ID = EVAL.EXPSR_NTRL_ID
-		AND EVAL.REC_RET_IN = 'N'
-		AND EVAL.CRNT_REC_IN = 'Y';
-quit;
-
-/* COVERAGE TABLE (CCDS.COV) */
-
-LIBNAME CCDS ORACLE PATH=CDEP1 SCHEMA=BRFADM Authdomain=Oracle_Auth_CCDS;
-proc sql noprint;
-create table 
-    InternalServicesScored
-as select distinct a.*,
-	COV.AGGR_LMT_AM
-
-from
-	InternalServicesScored as a
-
-LEFT JOIN CCDS.COV as COV ON a.COV_NTRL_ID = COV.COV_NTRL_ID
-	    AND COV.REC_RET_IN = 'N' 
-	    AND COV.CRNT_REC_IN = 'Y';
-quit;
-
-/* BODY PART TABLE (CCDS.BODY_PART_DTL) */
-
-LIBNAME CCDS ORACLE PATH=CDEP1 SCHEMA=BRFADM Authdomain=Oracle_Auth_CCDS;
-proc sql noprint;
-create table 
-    InternalServicesScored
-as select distinct a.*,
-	BODY_PART_DTL.PRIM_BODY_PART_TYP_DC
-
-from
-	InternalServicesScored as a
-													
-LEFT JOIN CCDS.BODY_PART_DTL as BODY_PART_DTL ON a.INCID_NTRL_ID = BODY_PART_DTL.INCID_NTRL_ID
-	    AND BODY_PART_DTL.REC_RET_IN = 'N' 
-	    AND BODY_PART_DTL.CRNT_REC_IN = 'Y';	
-quit;
-
-/* END OF NEW CODE */
-
-LIBNAME CCDS ORACLE PATH=CDEP1 SCHEMA=BRFADM Authdomain=Oracle_Auth_CCDS;
-proc sql;
-	create table AdjCRTL
-	as select distinct
-        USR_NTRL_ID,
-        CRTL_NTRL_ID
-    from CCDS.USR
-    where rec_ret_in = 'N' and crnt_rec_in = 'Y' and USR_NTRL_ID in (select EXPSR_ASGN_USR_ID  from InternalServicesScored);
-quit;
-LIBNAME CCDS ORACLE PATH=CDEP1 SCHEMA=BRFADM Authdomain=Oracle_Auth_CCDS;
-proc sql;
-	create table AdjNum
-	as select distinct
-        CRTL_NTRL_ID,
-        USR_NM
-	from CCDS.CRTL
-    where rec_ret_in = 'N' and crnt_rec_in = 'Y' and CRTL_NTRL_ID in (select CRTL_NTRL_ID  from AdjCRTL);
-quit;
-proc sql;
-	create table AdjNumber as
-	select a.*, b.*
-	from AdjCRTL as a left join AdjNum as b
-	on a.CRTL_NTRL_ID = b.CRTL_NTRL_ID;
-quit;
-proc sql;
-	create table InternalServicesScored as
-	select a.*, b.USR_NM
-	from InternalServicesScored as a left join AdjNumber as b
-	on a.EXPSR_ASGN_USR_ID = b.USR_NTRL_ID;
-quit;
-proc sql;
-	create table dups
-	as select *
-	from InternalServicesScored group by CLAIMNUMBER, EXPSR_CLMT_NR, EXPSR_NTRL_ID, USR_NM having count(*)>1;
-quit;
-
-proc sort data= InternalServicesScored;
-	by CLAIMNUMBER EXPSR_CLMT_NR EXPSR_NTRL_ID USR_NM ADJ_EXPO_STARTDATE;
-run;
-
-data InternalServicesScored;
-	set InternalServicesScored;
-	by CLAIMNUMBER EXPSR_CLMT_NR EXPSR_NTRL_ID USR_NM ADJ_EXPO_STARTDATE;
-	format temp_start DATETIME30.9;
-	retain temp_start;
-	if first.USR_NM then temp_start=ADJ_EXPO_STARTDATE;
-	ADJ_EXPO_STARTDATE=temp_start;
-	if last.USR_NM then output;
-run;
-proc sql;
-	create table dups2
-	as select *
-	from InternalServicesScored group by CLAIMNUMBER, EXPSR_CLMT_NR, EXPSR_NTRL_ID, USR_NM having count(*)>1;
-quit;
-
-proc sql;
-	create table dups3
-	as select *
-	from InternalServicesScored group by CLAIMNUMBER, EXPSR_NTRL_ID, USR_NM having count(*)>1;
-quit;
-
-
-LIBNAME CCDS ORACLE PATH=CDEP1 SCHEMA=BRFADM Authdomain=Oracle_Auth_CCDS;
-
-proc sql;
-	create table 
-		ClaimContact
-	as
-	select *
-		
-	from
-		CCDS.CLM_CNTC ClaimContact
-	where
-		ClaimContact.CLM_NTRL_ID in (select CLM_NTRL_ID from InternalServicesScored)
-	order by 
-		ClaimContact.CLM_NTRL_ID;
-quit;
-/* create contact subtype indicators */
-
-proc sql;
-	create table 
-		Contact_type
-	as
-	select distinct CNTC_NTRL_ID, SBTYP_DC, 1 as Ind
-		
-	from
-		CNTC
-	order by 
-		CNTC_NTRL_ID;
-quit;
-
-PROC TRANSPOSE DATA=Contact_type OUT=Contact_type_transp prefix=Contact_;
-	ID SBTYP_DC;
-	VAR Ind;
-	BY CNTC_NTRL_ID;
+	/* Add commas between claim numbers */
+	IF counter > 1 THEN
+		CLM_ID = compress(","||"'"||CLM_NR||"'");
+	ELSE CLM_ID = compress("'"||CLM_NR||"'");
 RUN;
 
-proc sql;
-	create table merged as
-	select a.*, b.*
-	from ClaimContact as a left join Contact_type_transp as b
-	on a.CNTC_NTRL_ID = b.CNTC_NTRL_ID;
-quit;
-
-data merged (drop = i);
-	set merged;
-
-	array FillInZeros[*] Contact_Adjudicator Contact_Attorney Contact_Doctor Contact_Government Contact_LawFirm;
-		do i=1 to hbound(FillInZeros);
-	    	if FillInZeros[i]=. then FillInZeros[i]= 0;
-	    end;
-run;
-
-/* count distinct contacts where the contact name field isn't blank - checked and working! */
-
-proc sql;
-	create table ClaimContact_count
-	as select distinct CLM_NTRL_ID,
-		count (distinct case when (CNTC_NM ne '') then CNTC_NTRL_ID end) as ContactCount,
-		Max(Contact_Adjudicator) as Contact_Adjudicator,
-		Max(Contact_Attorney) as Contact_Attorney,
-		Max(Contact_Doctor) as Contact_Doctor,
-		Max(Contact_Government) as Contact_Government,
-		Max(Contact_LawFirm) as Contact_LawFirm
-	from merged
-	group by CLM_NTRL_ID;
-quit;
-
-/* merge onto main table */
-
-proc sql;
-	create table InternalServicesScored as
-	select a.*, b.*
-	from InternalServicesScored as a left join ClaimContact_count as b
-	on a.CLM_NTRL_ID = b.CLM_NTRL_ID;
-quit;
-
-
-LIBNAME CCDS ORACLE PATH=CDEP1 SCHEMA=BRFADM Authdomain=Oracle_Auth_CCDS;
-proc sql;
-	create table 
-		NOTESTABLE
-	as
-	select 
-		note.CLM_NTRL_ID,
-		note.NOTE_DC,
-		note.SUBJ_DC,
-		note.TPC_TYP_DC,
-		note.EXPSR_NTRL_ID,
-		note.LST_UPD_DT as Notes_LST_UPD_DT
-	from
-		CCDS.NOTE note
-	where
-		note.CLM_NTRL_ID in (select CLM_NTRL_ID from InternalServicesScored)
-		and note.EXPSR_NTRL_ID in (select EXPSR_NTRL_ID from InternalServicesScored) /* added to only look at exposures that we are dealing with */
-		and note.EXPSR_NTRL_ID is not null
-		and note.NOTE_DC is not null
-		and note.TPC_TYP_DC <> "Contact"  
-	order by 
-		note.CLM_NTRL_ID;
-quit;
-
-data NOTESTABLE;
-	set NOTESTABLE;
-
-	length Notes $2000;
-	Notes = catx(" ", NOTE_DC, SUBJ_DC);
-
-	drop NOTE_DC;
-	drop SUBJ_DC;
-run;
-
-
-proc sort data=NOTESTABLE;
-	by CLM_NTRL_ID EXPSR_NTRL_ID Notes_LST_UPD_DT;
-run;
-
-data NOTESTABLE(keep= CLM_NTRL_ID EXPSR_NTRL_ID Notes_LST_UPD_DT long_Notes);
-  do until (last.EXPSR_NTRL_ID);
-    set NOTESTABLE;
-    by CLM_NTRL_ID EXPSR_NTRL_ID;
-    length long_Notes $32700;
-    long_Notes = catx(' ', long_Notes, Notes);
-  end;
-run;
-
-proc sql;
-	create table dups
-	as select distinct *
-	from NOTESTABLE group by CLM_NTRL_ID, EXPSR_NTRL_ID, Notes_LST_UPD_DT having count(*)>1;
-quit;
-
-
-proc sql;
-	create table NOTESTABLE_OLD as
-	select *
-	from NOTESTABLE
-	where put(CLM_NTRL_ID,8.)||put(EXPSR_NTRL_ID,8.)||put(Notes_LST_UPD_DT,10.) in
-	(select put(CLM_NTRL_ID,8.)||put(EXPSR_NTRL_ID,8.)||put(Notes_LST_UPD_DT,10.) from LiabPr.InternalServicesScored);
-quit;
-
-proc sql;
-	create table NOTESTABLE_NEW as
-	select *
-	from NOTESTABLE
-	where put(CLM_NTRL_ID,8.)||put(EXPSR_NTRL_ID,8.)||put(Notes_LST_UPD_DT,10.) not in
-	(select put(CLM_NTRL_ID,8.)||put(EXPSR_NTRL_ID,8.)||put(Notes_LST_UPD_DT,10.) from LiabPr.InternalServicesScored);
-quit;
-
-%INCLUDE '/ere/local/shared/actuarial/Share/Claims/WPC/Liability/Score Code/Text Mining/Clean Text.sas';
-%INCLUDE '/ere/local/shared/actuarial/Share/Claims/WPC/Liability/Score Code/Text Mining/Clean Text BI FNOL.sas';
-%INCLUDE '/ere/local/shared/actuarial/Share/Claims/WPC/Liability/Score Code/Text Mining/Text Miner Word Table - Grid.sas';
-
-
-options compress=yes;
-
-
-DATA NOTESTABLE_NEW;
-	SET NOTESTABLE_NEW;
-
-	FORMAT long_Notes $1500.;  
-	%cleantext(in_words=long_Notes,out_words=long_Notes,remove_numbers=0);
-	
-	%cleantext_BI_FNOL(long_Notes);
-
-RUN;
-
-
-%miner_table(NOTESTABLE_NEW, long_Notes, stopWordTbl=static.custom_stopwords, stopWordCol=stopword);
-
-
-PROC SQL;
-	CREATE TABLE 
-		Stem_Claim AS
-	SELECT
-		*
-	FROM
-		SW_Claim.STEMWORDS_CLAIM_DETAILS
-	WHERE
-		word1_stem IN(SELECT
-						Word
-					  FROM
-					  	Inj_Wd.INJURY_WORDS);
-QUIT;
-
-
-PROC SORT DATA=Stem_Claim;
-	BY word1_stem;
-RUN;
-
-PROC TRANSPOSE DATA=Stem_Claim 
-	OUT=Stem_Claim2 (DROP=_NAME_ _LABEL_); 
-	BY word1_stem;
-	VAR col:;
-RUN;
-
-DATA Stem_Claim2;
-	SET Stem_Claim2;
-	IF COL1 = '' THEN DELETE;
-	RENAME COL1 = word_match;
-RUN;
-
-PROC SQL;
-	CREATE TABLE 
-		Stem_Claim_Final AS
+/* Identify how many bins the claim listing has been divided into */
+PROC SQL NOPRINT;
 	SELECT 
-		l.word1_stem,
-		l.word_match,
-		r.level_inj AS InjuryLevelIncident, 
-		max(r.attorney_inj) AS AttorneyClaim 
+		MAX(bin) 
+	INTO 
+		:bins
 	FROM 
-		Stem_Claim2 l 
-		LEFT JOIN Inj_Wd.INJURY_WORDS r ON l.word1_stem = r.word
-	GROUP BY
-		l.word1_stem,
-		l.word_match 
-	ORDER BY
-		l.word1_stem;
-QUIT;
-PROC SQL;
-
-	
-	CREATE TABLE 
-		Minetbl_Final AS
-	SELECT 
-		L.recnum,
-		min(r.InjuryLevelIncident) AS InjuryLevelIncident, 
-		max(r.AttorneyClaim) AS AttorneyClaim
-	FROM 
-		Work.minetbl L 
-		INNER JOIN Stem_Claim_Final R ON L.word1 = R.word_match
-	GROUP BY 
-		L.RecNum
-	ORDER BY
-		L.RecNum;
-
-
-	CREATE TABLE 
-		Claim_List2 AS
-	SELECT
-		a.*,
-		CASE
-			WHEN b.AttorneyClaim eq 1
-			THEN 1
-			ELSE 0
-		END AS AttorneyClaim,
-		CASE
-			WHEN b.InjuryLevelIncident gt 0
-			THEN b.InjuryLevelIncident
-			ELSE 0
-		END AS InjuryLevelIncident
-
-	FROM
-		NOTESTABLE_NEW a
-		LEFT JOIN Minetbl_Final b ON a.RecNum = b.RecNum;
+		Update_Claims;
 QUIT;
 
+/* Turn off certain Macro log entries to keep the size managable */
+OPTIONS NOMACROGEN NOMLOGIC NONOTES MSGLEVEL=N;
 
-proc sql;
-	create table Prior_Textmining
-	as select distinct CLM_NTRL_ID, EXPSR_NTRL_ID, AttorneyClaim, InjuryLevelIncident, Notes_LST_UPD_DT
-	from LiabPr.InternalServicesScored
-	group by CLM_NTRL_ID, EXPSR_NTRL_ID;
-quit;
-proc sql;
-	create table NOTESTABLE_OLD as
-	select a.*, b.AttorneyClaim, b.InjuryLevelIncident, b.Notes_LST_UPD_DT
-	from NOTESTABLE_OLD as a left join Prior_Textmining as b
-	on a.CLM_NTRL_ID = b.CLM_NTRL_ID and a.EXPSR_NTRL_ID = b.EXPSR_NTRL_ID;
+/* Divide list of updated claims into bins */
+%MACRO CreateBins;
+
+	PROC DATASETS LIB=work NOLIST;
+		DELETE allbins;
+	QUIT;
+
+	RUN;
+
+	%DO i=1 %TO &bins.;
+
+		DATA bin&i.;
+			SET Update_Claims;
+			WHERE bin = &i.;
+			KEEP bin CLM_ID;
+		RUN;
+
+		PROC TRANSPOSE DATA=bin&i. 
+			OUT=bin&i.t (DROP=_name_) PREFIX=CLM_ID;
+			BY BIN;
+			VAR CLM_ID;
+		RUN;
+
+		PROC APPEND DATA=bin&i.t OUT=allbins FORCE;
+		RUN;
+
+		%IF &i.>&bins. %THEN
+			%DO;
+
+				PROC DATASETS LIB=work NOLIST;
+					DELETE bin:;
+				QUIT;
+
+				RUN;
+
+			%END;
+	%END;
+%MEND CreateBins;
+
+%CreateBins;
+
+PROC CONTENTS DATA=allbins NOPRINT 
+	OUT=allbins_contents(KEEP=name varnum);
+RUN;
+
+PROC SORT DATA=allbins_contents;
+	BY varnum;
+RUN;
+
+PROC SQL NOPRINT;
+	SELECT MAX(varnum)-1 INTO : nclaims
+		FROM allbins_contents
+	;
+QUIT;
+
+RUN;
+
+/* Create claims list strings that will be passed to ORACLE CCDS database */
+DATA allbins;
+	SET  allbins;
+	FORMAT claims $32000.;
+	claims = CLM_ID1;
+
+%MACRO addclaim;
+	%DO i=2 %TO &nclaims.;
+		claims = COMPRESS(claims||CLM_ID&i.);
+	%END;
+%MEND;
+
+%addclaim;
+RUN;
+
+/* Set each claim list as a variable that will be used to pass
+series of claim numbers to Oracle */
+DATA _NULL_;
+	SET allbins;
+	CALL SYMPUT(COMPRESS('claim_list'||bin),claims);
+RUN;
+
+/*1. Grab CLM table data from Subro Claims list*/
+%MACRO PullData;
+	/* Using the bins of claim numbers defined in the previous
+	  step, pull the data for the claims from CCDS */
+	%DO i=1 %TO &bins.;
+
+		/* IMPORT DATA FROM CCDS															*/
+		PROC SQL NOPRINT;
+			CONNECT USING CCDS;
+			Create table _Subro_Claim_Dtls as
+				Select * from connection to CCDS
+				(Select distinct
+					C.CLM_NR
+					,C.CLM_NTRL_ID
+					,
+				Case 
+					When C.JURIS_STATE_DC in ('IL','IN','KY','MD','NY','NC','OH','PA','TN','VA','WV','WI','DC') then C.JURIS_STATE_DC 
+					else 'Other' 
+				end 
+			as Juris_State
+				,
+			Case 
+				When C.LOSS_CAUS_DC = 'CollisionFourPlusVeh' Then 1 
+				else 0 
+			end 
+		as Coll_4PlusVeh_LC
+			,
+		Case 
+			When C.LOSS_CAUS_DC in ('CollisionWithBicycle','CollisionWithMotorcycle','CollisionWithPedestrian') Then 1 
+			else 0 
+		end 
+	as Coll_Bike_Pedest_Motor_LC
+		,
+	Case 
+		When C.LOSS_CAUS_DC = 'FallingOrMovingObject' Then 1 
+		else 0 
+	end 
+as Fall_Move_Object_LC
+	,
+Case 
+	When C.LOSS_CAUS_DC in ('FireSmokeExplosion','Fire','FireSmoke') Then 1 
+	else 0 
+end 
+as Fire_Smoke_Explsn_LC
+,
+Case 
+When C.LOSS_CAUS_DC = 'Other' Then 1 
+else 0 
+end 
+as Other_LC
+,
+Case 
+When C.LOSS_CAUS_DC = 'SewerandDrain' Then 1 
+else 0 
+end 
+as Sewer_Drain_LC
+,
+Case 
+When C.LOSS_CAUS_DC = 'TheftMissingLost' Then 1 
+else 0 
+end 
+as Theft_Mssng_Lost_LC
+,
+Case 
+When C.LOSS_CAUS_DC = 'TheftOfEntireVehicle' Then 1 
+else 0 
+end 
+as Theft_Veh_LC
+,
+Case 
+When C.LOSS_CAUS_DC = 'VandalismRiotCivilCommtn' Then 1 
+else 0 
+end 
+as Vandalism_LC
+,
+Case 
+When C.LOSS_CAUS_DC = 'Vehicle' Then 1 
+else 0 
+end 
+as Vehicle_LC
+,
+Case 
+When C.LOSS_CAUS_DC = 'VehicleMovingObject' Then 1 
+else 0 
+end 
+as Veh_Move_Object_LC
+,
+Case 
+When C.LOSS_CAUS_DC = 'Wind' Then 1 
+else 0 
+end 
+as Wind_LC
+,
+Case 
+When C.LOSS_CAUS_DC = 'CollisionClmntRearEndInsd' Then 1 
+else 0 
+end 
+as Coll_Clmnt_RE_Insd_LC
+,
+Case 
+When SS.SUBRO_FLT_RT_TYP_DC in ('CarrierAccepted100','Accepted100PCT') then 1 
+else 0 
+end 
+as Fault_Acptd
+,MIN(A.ASGN_DT) as Clm_Sub_Strt
+From
+BRFADM.CLM C
+Left Join BRFADM.ACT A on C.CLM_NTRL_ID = A.CLM_NTRL_ID and A.CRNT_REC_IN = 'Y' and A.REC_RET_IN = 'N'
+Left Join BRFADM.ACT_PTTRN AP on A.ACT_PTTRN_NTRL_ID = AP.ACT_PTTRN_NTRL_ID and AP.CRNT_REC_IN = 'Y' and AP.REC_RET_IN = 'N'
+Left Join BRFADM.SUBRO_SUMY SS on C.CLM_NTRL_ID = SS.CLM_NTRL_ID and SS.CRNT_REC_IN = 'Y' and SS.REC_RET_IN = 'N'
+Left Join BRFADM.SUBRO S on SS.SUBRO_SUMY_NTRL_ID = S.SUBRO_SUMY_NTRL_ID and S.CRNT_REC_IN = 'Y' and S.REC_RET_IN = 'N'
+Where
+C.CRNT_REC_IN = 'Y'
+and C.REC_RET_IN = 'N'
+and C.CLM_NR in (&&claim_list&i.)
+Group By
+C.CLM_NR
+,C.CLM_NTRL_ID
+,C.JURIS_STATE_DC
+,C.LOSS_CAUS_DC
+,SS.SUBRO_FLT_RT_TYP_DC
+Order By
+C.CLM_NR
+					);
+			DISCONNECT FROM CCDS;
+		Quit;
+
+		PROC APPEND DATA=Work._Subro_Claim_Dtls OUT=Subro_Claim_Dtls FORCE;
+		RUN;
+
+	%END;
+
+	/* Delete temporary datasets */
+	PROC DATASETS LIB=work NOLIST;
+		DELETE 	_:;
+	QUIT;
+
+	RUN;
+
+%MEND PullData;
+
+%PullData;
+
+/*2. Document Counts */
+Proc SQL;
+	CONNECT USING CCDS;
+	create table DOCS as 
+		Select * from connection to CCDS
+			(
+		Select
+			DOC_NTRL_ID
+			,CLM_NTRL_ID
+			,CRNT_REC_IN
+			,REC_RET_IN
+		From
+			BRFADM.DOC
+			);
+	DISCONNECT FROM CCDS;
 quit;
 
-data NOTESTABLE;
-	set Claim_List2 NOTESTABLE_OLD;
+Proc Sql;
+	create table DOCs_Temp as
+		select *
+			from DOCs
+				where CRNT_REC_IN = 'Y' and REC_RET_IN = 'N' 
+					and CLM_NTRL_ID in (select distinct CLM_NTRL_ID from Subro_Claims);
+	create table Docs_All as 
+		Select
+			Count(*) as Total_Docs
+			,SC.CLM_NTRL_ID
+		From
+			Subro_Claims SC
+		Left Join DOCs_temp D on SC.CLM_NTRL_ID = D.CLM_NTRL_ID
+			Group By
+				SC.CLM_NTRL_ID
+	;
+quit;
+
+/*Make sure CCDS connection is still active for automated run*/
+LIBNAME CCDS ORACLE PATH=CDEP1 SCHEMA=BRFADM Authdomain=Oracle_Auth_CCDS;
+
+/*3. Claim Cost*/
+%MACRO PullData;
+	/* Using the bins of claim numbers defined in the previous
+	  step, pull the data for the claims from CCDS */
+	%DO i=1 %TO &bins.;
+
+		/* IMPORT DATA FROM CCDS															*/
+
+		PROC SQL NOPRINT;
+			CONNECT USING CCDS;
+			Create table Work._Claim_Cost as
+				Select * from connection to CCDS	
+				(Select 
+					C.CLM_NR
+					,C.CLM_NTRL_ID
+					,(SUM
+				(CASE 
+					WHEN T.SBTYP_CD = 25317 /*Payment*/
+					AND T.CST_TYP_CD= 25295 /*ClaimCost*/
+					AND T.STT_CD IN(25225,25228,25224,25226,25220,25219,25217,25227,25218) /*(Submitted, Voided, Stopped, Submitting, Recoded,PendingVoid,PendingStop,Transferred,PendingTransfer)*/
+					THEN TLI.TXN_AM 
+				ELSE 0 
+				END)
+				-
+				Sum
+			(case 
+				when T.SBTYP_CD = 25318 /*Recovery*/
+				and T.RCVRY_CAT_CD = 25313 /*Salvage*/
+				and T.STT_CD IN(25225,25228,25224,25226,25220,25219,25217,25227,25218) /*(Submitted, Voided, Stopped, Submitting, Recoded,PendingVoid,PendingStop,Transferred,PendingTransfer)*/
+				then TLI.TXN_AM 
+			else 0 
+			end)
+					)
+				as CLAIMCOST
+					From
+						BRFADM.CLM C
+					Left Join BRFADM.TXN T on C.CLM_NTRL_ID = T.CLM_NTRL_ID and T.CRNT_REC_IN = 'Y' and T.REC_RET_IN = 'N'
+					Left Join BRFADM.TXN_LN_ITM TLI on T.TXN_NTRL_ID = TLI.TXN_NTRL_ID and TLI.CRNT_REC_IN = 'Y' and TLI.REC_RET_IN = 'N'
+						Where
+							C.CRNT_REC_IN = 'Y'
+							and C.REC_RET_IN = 'N'
+							and C.CLM_NR in (&&claim_list&i.)
+						Group By
+							C.CLM_NR
+							,C.CLM_NTRL_ID
+							);
+			DISCONNECT FROM CCDS;
+		quit;
+
+		PROC APPEND DATA=Work._Claim_Cost OUT=Subro_Claim_Cost FORCE;
+		RUN;
+
+	%END;
+
+	/* Delete temporary datasets */
+	PROC DATASETS LIB=work NOLIST;
+		DELETE 	_:;
+	QUIT;
+
+	RUN;
+
+%MEND PullData;
+
+%PullData;
+
+/*4. Claimant Carrier info*/
+%MACRO PullData;
+	/* Using the bins of claim numbers defined in the previous
+	  step, pull the data for the claims from CCDS */
+	%DO i=1 %TO &bins.;
+
+		/* IMPORT DATA FROM CCDS															*/
+
+		PROC SQL NOPRINT;
+			CONNECT USING CCDS;
+			Create table Work._CC_Info as
+				Select * from connection to CCDS	
+				(Select 
+					C.CLM_NR
+					,C.CLM_NTRL_ID
+					,
+				Case 
+					When lower(CN2.CNTC_NM) in ('usaa','usaa ins','usaa insurance') then 1 
+					else 0 
+				end 
+			as USAA
+				,
+			Case 
+				When lower(CN2.CNTC_NM) in ('geico','geico ins','geico insurance','geico insurance company','geico teams','gieco') then 1 
+				else 0 
+			end 
+		as Geico
+			,
+		Case 
+			When lower(CN2.CNTC_NM) in ('allstate','all state','allstate insurance','allstate ins','all state insurance','allstate insurance company') then 1 
+			else 0 
+		end 
+	as Allstate
+		,
+	Case 
+		When lower(CN2.CNTC_NM) in ('progressive','progressive insurance','progressive ins','progessive','progressive insurance co','progressive insurance company','progressive insurance group','progressive srcp') then 1 
+		else 0 
+	end 
+as Progressive
+	,
+Case 
+	When lower(CN2.CNTC_NM) in ('liberty mutual','liberty mutual insurance','liberty mutual ins','liberty','liberty mutal','liberty mutual insurance company') then 1 
+	else 0 
+end 
+as Liberty_Mutual
+,
+Case 
+When lower(CN2.CNTC_NM) in ('state farm','state farm insurance','state farm ins','statefarm','statefarm ins','statefarm insurance','statefarm insurance company') then 1 
+else 0 
+end 
+as State_Farm
+,
+Case 
+When lower(CN2.CNTC_NM) in ('nationwide','nationwide insurance','nation wide','nationwide ins','nationwide insurance co','nationwide mutual insurance company') then 1 
+else 0 
+end 
+as Nationwide
+,
+Case 
+When lower(CN2.CNTC_NM) in ('travelers','travelers insurance','travelers indemnity company','travelers ins','travelers insurance','travelers insurance co','travelers insurance company','travellers') then 1 
+else 0 
+end 
+as Travelers
+,
+Case 
+When lower(CN2.CNTC_NM) in ('national general','national general insurance') then 1 
+else 0 
+end 
+as Nat_General
+,
+Case 
+When lower(CN2.CNTC_NM) in ('the general','the general ins','the general insurance') then 1 
+else 0 
+end 
+as The_General
+,
+Case 
+When lower(CN2.CNTC_NM) in ('safe auto','safeco','safe auto ins','safe auto insurance','safeauto','safe co') then 1 
+else 0 
+end 
+as Safe_Auto
+,
+Case 
+When lower(CN2.CNTC_NM) in ('aaa','aaa insurance') then 1 
+else 0 
+end 
+as AAA
+,
+Case 
+When lower(CN2.CNTC_NM) in ('farmers insurance','farmers','farmers ins','farmers insurance exchange') then 1 
+else 0 
+end 
+as Farmers
+,
+Case 
+When lower(CN2.CNTC_NM) in ('erie insurance','erie insurance group','erie','erie ins') then 1 
+else 0 
+end 
+as Erie
+,
+Case 
+When lower(CN2.CNTC_NM) in ('agency','agency ins','agency insurance','agency insurance company','agency insurance company of maryland','agency insurance company of md','agency insurance of maryland','agency insurance of md','aic','aic insurance') Then 1 
+else 0 
+end 
+as Agency_Ins
+,
+Case 
+When lower(CN2.CNTC_NM) in ('american family insurance','american family insurance co','american family mutual insurance company') Then 1 
+else 0 
+end 
+as American_Family
+,
+Case 
+When lower(CN2.CNTC_NM) in ('bristol west','bristol west ins','bristol west insurance','bristol west insurance company') Then 1 
+else 0 
+end 
+as Bristol
+,
+Case 
+When lower(CN2.CNTC_NM) in ('grange','grange indemnity','grange ins','grange insurance','grange insurance company','grange mutual casualty company') Then 1 
+else 0 
+end 
+as Grange
+,
+Case 
+When lower(CN2.CNTC_NM) in ('sedgwick','sedgwick claims','sedgwick claims management','sedgwick claims management services inc','sedgwick ins','sedgwick insurance') Then 1 
+else 0 
+end 
+as Sedgwick
+,
+Case 
+When lower(CN2.CNTC_NM) in ('selective insurance','selective insurance co','selective insurance company of america','selective ins','selective') Then 1 
+else 0 
+end 
+as Selective
+From
+BRFADM.CLM C
+Left Join BRFADM.SUBRO_SUMY SS on C.CLM_NTRL_ID = SS.CLM_NTRL_ID and SS.CRNT_REC_IN = 'Y' and SS.REC_RET_IN = 'N'
+Left Join BRFADM.SUBRO_ADVRS_PARTY SAP on SS.SUBRO_SUMY_NTRL_ID = SAP.SUBRO_SUMY_ID and SAP.CRNT_REC_IN = 'Y' and SAP.REC_RET_IN = 'N'
+Left Join BRFADM.CNTC CN on SAP.ADVRS_PARTY_ID = CN.CNTC_NTRL_ID and CN.CRNT_REC_IN = 'Y' and CN.REC_RET_IN = 'N'
+Left Join BRFADM.CNTC_CNTC CNCN on CN.CNTC_NTRL_ID = CNCN.SRC_CNTC_ID and CNCN.CRNT_REC_IN = 'Y' and CNCN.REC_RET_IN = 'N'
+Left Join BRFADM.CNTC CN2 on CNCN.REL_CNTC_ID = CN2.CNTC_NTRL_ID and CN2.CRNT_REC_IN = 'Y' and CN2.REC_RET_IN = 'N'
+Where
+C.CRNT_REC_IN = 'Y'
+and C.REC_RET_IN = 'N'
+and CN2.SBTYP_DC = 'Company'
+and CNCN.REL_TYP_DC = 'ThirdPartyInsurer'
+and C.CLM_NR in (&&claim_list&i.)
+					);
+			DISCONNECT FROM CCDS;
+		quit;
+
+		PROC APPEND DATA=Work._CC_INFO OUT=CC_INFO FORCE;
+		RUN;
+
+	%END;
+
+	/* Delete temporary datasets */
+	PROC DATASETS LIB=work NOLIST;
+		DELETE 	_:;
+	QUIT;
+
+	RUN;
+
+%MEND PullData;
+
+%PullData;
+
+/*Make sure CCDS connection is still active for automated run*/
+LIBNAME CCDS ORACLE PATH=CDEP1 SCHEMA=BRFADM Authdomain=Oracle_Auth_CCDS;
+
+/*5. Exposure counts*/
+Proc SQL;
+	Create table Expsr as
+		Select 
+			SC.CLM_NR
+			,SC.CLM_NTRL_ID
+			,SUM
+		(Case 
+			When E.EXPSR_TYP_DC = 'VehicleDamage' Then 1 
+			Else 0 
+		end)
+	as Veh_DMG_EXP
+		,SUM
+	(Case 
+		When E.EXPSR_TYP_DC = 'GeneralDamage' Then 1 
+		Else 0 
+	end)
+as Gen_DMG_EXP
+	,SUM
+(Case 
+	When E.EXPSR_TYP_DC = 'LivingExpenses' Then 1 
+	Else 0 
+end)
+as Living_Exp_EXP
+,SUM
+(Case 
+When E.EXPSR_TYP_DC = 'PropertyDamage' Then 1 
+Else 0 
+end)
+as Prop_DMG_EXP
+,SUM
+(Case 
+When E.EXPSR_TYP_DC = 'OtherStructure' Then 1 
+Else 0 
+end)
+as Other_Strct_EXP
+,SUM
+(Case 
+When E.EXPSR_TYP_DC = 'LossOfUseDamage' Then 1 
+Else 0 
+end)
+as Loss_Use_EXP
+,SUM
+(Case 
+When E.EXPSR_TYP_DC = 'WCInjuryDamage' Then 1 
+Else 0 
+end)
+as WC_INJ_EXP
+From
+Subro_Claims SC
+Left Join ccds.EXPSR E on SC.CLM_NTRL_ID = E.CLM_NTRL_ID and E.CRNT_REC_In = 'Y' and E.REC_RET_IN = 'N'
+Group By
+SC.CLM_NR
+,SC.CLM_NTRL_ID 
+	;
+Quit;
+
+/*6. Salvage present*/
+Proc SQL;
+	Create table Salvage as
+		Select
+			SC.CLM_NR
+			,SC.CLM_NTRL_ID
+		From 
+			Subro_Claims SC
+		Left Join ccds.INCID I on SC.CLM_NTRL_ID = I.CLM_NTRL_ID and I.CRNT_REC_IN = 'Y' and I.REC_RET_IN = 'N'
+		Left Join ccds.SVC_REQ SR on I.INCID_NTRL_ID = SR.INCID_NTRL_ID and SR.CRNT_REC_IN = 'Y'
+		Left Join ccds.SVC_REQ_INSTR SRI on SR.SVC_REQ_NTRL_ID = SRI.SVC_REQ_NTRL_ID and SRI.CRNT_REC_IN = 'Y'
+		Left Join ccds.SVC_REQ_INSTR_SVC SRIS on SRI.SVC_REQ_INSTR_NTRL_ID = SRIS.SVC_REQ_INSTR_NTRL_ID and SRIS.CRNT_REC_IN = 'Y'
+		Left Join ccds.SPCL_SVC SS on SRIS.SPCL_SVC_NTRL_ID = SS.SPCL_SVC_NTRL_ID and SS.CRNT_REC_IN = 'Y'
+			Where
+				SS.SVC_TYP_DC = 'Salvage'
+	;
+Quit;
+
+/*Make sure CCDS connection is still active for automated run*/
+LIBNAME CCDS ORACLE PATH=CDEP1 SCHEMA=BRFADM Authdomain=Oracle_Auth_CCDS;
+
+/*7a. Pull CNTC table on its own due to scnd_lk query failing after hitting 2 hour mark*/
+Proc Sql;
+	create table Scnd_Lk_Cntc as 
+		Select 
+			*
+		From
+			ccds.CNTC CN
+		Where
+			lower(CN.CNTC_NM) like 'second%' or lower(CN.CNTC_NM) like '2nd%'
+	;
+quit;
+
+/*7b. Second Look used?*/
+Proc Sql;
+	create table Scnd_Lk as 
+		Select 
+			SC.CLM_NR
+			,SC.CLM_NTRL_ID
+		From
+			Subro_Claims SC
+		Left Join ccds.SUBRO_SUMY SS on SC.CLM_NTRL_ID = SS.CLM_NTRL_ID and SS.CRNT_REC_IN = 'Y' and SS.REC_RET_IN = 'N'
+			Inner Join ccds.SUBRO_VNDR SV on SS.SUBRO_SUMY_NTRL_ID = SV.SUBRO_SUMY_NTRL_ID and SV.CRNT_REC_IN = 'Y' and SV.REC_RET_IN = 'N'
+				Left Join scnd_lk_cntc CN on SV.VNDR_CNTC_NTRL_ID = CN.CNTC_NTRL_ID and CN.CRNT_REC_IN = 'Y' and CN.REC_RET_IN = 'N'
+	;
+quit;
+
+/*8. Insd Vehicle Details*/
+%MACRO PullData;
+	/* Using the bins of claim numbers defined in the previous
+	  step, pull the data for the claims from CCDS */
+	%DO i=1 %TO &bins.;
+
+	
+		/* IMPORT DATA FROM CCDS															*/
+
+		PROC SQL NOPRINT;
+			CONNECT USING CCDS;
+			Create table Work._Veh_Dtls as
+				Select * from connection to CCDS	
+				(Select
+					C.CLM_NTRL_ID
+					,I.APPR_TYP_DC
+					,I.COL_PNT_TYP_DC
+					,
+				Case 
+					When I.SCNDY_COL_PNT_DC is not null Then 1 
+					Else 0 
+				end 
+			as Scndry_Coll
+				,extract(year from SYSDATE) - V.MFR_YR as Veh_Age
+			From
+				BRFADM.CLM C
+			Left Join BRFADM.INCID I on C.CLM_NTRL_ID = I.CLM_NTRL_ID and I.CRNT_REC_IN = 'Y' and I.REC_RET_IN = 'N'
+			Left Join BRFADM.VEH V on I.VEH_NTRL_ID = V.VEH_NTRL_ID and V.CRNT_REC_IN = 'Y' and V.REC_RET_IN = 'N'
+				Where
+					I.LOSS_PARTY_DC = 'InsuredLoss'
+					and I.SBTYP_DC = 'VehicleIncident'
+					and C.CRNT_REC_IN = 'Y'
+					and C.REC_RET_IN = 'N'
+					and C.CLM_NR in (&&claim_list&i.)
+					);
+			DISCONNECT FROM CCDS;
+		quit;
+
+		PROC APPEND DATA=Work._Veh_Dtls OUT=Insd_Veh_Dtls FORCE;
+		RUN;
+
+	%END;
+
+	/* Delete temporary datasets */
+	PROC DATASETS LIB=work NOLIST;
+		DELETE 	_:;
+	QUIT;
+
+	RUN;
+
+%MEND PullData;
+
+%PullData;
+
+/*Make sure CCDS connection is still active for automated run*/
+LIBNAME CCDS ORACLE PATH=CDEP1 SCHEMA=BRFADM Authdomain=Oracle_Auth_CCDS;
+
+/*9. Activities*/
+%MACRO PullData;
+	/* Using the bins of claim numbers defined in the previous
+	  step, pull the data for the claims from CCDS */
+	%DO i=1 %TO &bins.;
+
+		
+		/* IMPORT DATA FROM CCDS															*/
+		
+		PROC SQL NOPRINT;
+			CONNECT USING CCDS;
+			Create table Work._Acts_ as
+				Select * from connection to CCDS	
+				(Select Distinct
+					A.CLM_NTRL_ID
+					,A.ACT_NTRL_ID
+					,A.CRT_DT
+				From
+					BRFADM.CLM C
+				Left Join BRFADM.ACT A on C.CLM_NTRL_ID = A.CLM_NTRL_ID and A.CRNT_REC_IN = 'Y' and A.REC_RET_IN = 'N'
+					Where
+						C.CRNT_REC_IN = 'Y'
+						and C.REC_RET_IN = 'N'
+						and C.CLM_NR in (&&claim_list&i.)
+					);
+			DISCONNECT FROM CCDS;
+		quit;
+
+		PROC APPEND DATA=Work._Acts_ OUT=acts_base FORCE;
+		RUN;
+
+	%END;
+
+	/* Delete temporary datasets */
+	PROC DATASETS LIB=work NOLIST;
+		DELETE 	_:;
+	QUIT;
+
+	RUN;
+
+%MEND PullData;
+
+%PullData;
+
+/*9a. Acts counts*/
+Proc Sql;
+	Create Table acts_counts as
+		Select
+			SUM
+		(Case 
+			When AB.CRT_DT <= SCD.CLM_SUB_STRT Then 1 
+			Else 0 
+		End)
+	as Ttl_Acts
+		,SCD.CLM_NTRL_ID
+	From
+		subro_claim_dtls scd
+	left join acts_base ab on scd.clm_ntrl_id = ab.clm_ntrl_id
+		Group By
+			SCD.CLM_NTRL_ID
+	;
 run;
 
-proc sql;
-	create table InternalServicesScored as
-	select a.*, b.AttorneyClaim, b.InjuryLevelIncident, b.Notes_LST_UPD_DT
-	from InternalServicesScored as a left join NOTESTABLE as b
-	on a.CLM_NTRL_ID = b.CLM_NTRL_ID and a.EXPSR_NTRL_ID = b.EXPSR_NTRL_ID;
+/*Make sure CCDS connection is still active for automated run*/
+LIBNAME CCDS ORACLE PATH=CDEP1 SCHEMA=BRFADM Authdomain=Oracle_Auth_CCDS;
+
+/*10. Arb Forums Used*/
+Proc SQL;
+	Create table Arb as
+		Select distinct
+			SC.CLM_NR
+			,SC.CLM_NTRL_ID
+		From
+			Subro_Claims SC
+		Left Join ccds.SUBRO_SUMY SS on SC.CLM_NTRL_ID = SS.CLM_NTRL_ID and SS.CRNT_REC_IN = 'Y' and SS.REC_RET_IN = 'N'
+			Inner Join ccds.ARBTR_DTL AD on SS.ARBTR_DTL_NTRL_ID = AD.ARBTR_DTL_NTRL_ID and AD.CRNT_REC_IN = 'Y' and AD.REC_RET_IN = 'N'
+	;
+Quit;
+
+/*11. Create claims details table from all previous steps*/
+Proc SQL;
+	Create Table Details as
+		Select
+			*
+			,
+		Case 
+			When S.CLM_NTRL_ID is not null Then 1 
+			Else 0 
+		End 
+	as Slvg
+		,
+	Case 
+		When SL.CLM_NTRL_ID is not null Then 1 
+		Else 0 
+	End 
+as Scnd_Look
+	,
+Case 
+	When A.CLM_NTRL_ID is not null Then 1 
+	Else 0 
+End 
+as Arb_Frm_Used
+From
+	Subro_Claims SC
+Left Join Subro_Claim_Dtls SCD on SC.CLM_NTRL_ID = SCD.CLM_NTRL_ID
+Left Join Docs_All DA on SC.CLM_NTRL_ID = DA.CLM_NTRL_ID
+Left Join CC_Info CI on SC.CLM_NTRL_ID = CI.CLM_NTRL_ID
+Left Join Expsr E on SC.CLM_NTRL_ID = E.CLM_NTRL_ID
+Left Join Salvage S on SC.CLM_NTRL_ID = S.CLM_NTRL_ID
+Left Join Acts_Counts AC on SC.CLM_NTRL_ID = AC.CLM_NTRL_ID
+Left Join Insd_Veh_Dtls IVD on SC.CLM_NTRL_ID = IVD.CLM_NTRL_ID
+Left Join Scnd_Lk SL on SC.CLM_NTRL_ID = SL.CLM_NTRL_ID
+Left Join Subro_Claim_Cost SCC on SC.CLM_NTRL_ID = SCC.CLM_NTRL_ID
+Left Join Arb A on SC.CLM_NTRL_ID = A.CLM_NTRL_ID
+	Order by
+		SC.CLM_NR Desc
+	;
 quit;
 
-
-data InternalServicesScored;
-	set InternalServicesScored;
-	
-	if InjuryLevelIncident = . then InjuryLevelIncident = -1; 
-		else if InjuryLevelIncident = 0 then InjuryLevelIncident = 0; 
-		else if InjuryLevelIncident = 9 then InjuryLevelIncident = 1; 
-		else if InjuryLevelIncident = 6 then InjuryLevelIncident = 2; 
-		else if InjuryLevelIncident = 5 then InjuryLevelIncident = 3; 
-		else if InjuryLevelIncident = 4 then InjuryLevelIncident = 4; 
-		else if InjuryLevelIncident = 3 then InjuryLevelIncident = 5; 
-		else if InjuryLevelIncident = 2 then InjuryLevelIncident = 6; 
-		else if InjuryLevelIncident = 1 then InjuryLevelIncident = 7; 
-
-	
-	format legal_ind 2.;			
-	if (AttorneyClaim=1 or Contact_LawFirm=1 or Contact_Attorney=1 or Contact_Adjudicator=1 or RPT_BY_DC in ('Attorney','ClaimantAttorney')) then legal_ind=1;
-		else if (AttorneyClaim=0 or Contact_LawFirm=0 or Contact_Attorney=0 or Contact_Adjudicator=0) then legal_ind=0;
-		else if (AttorneyClaim=. or Contact_LawFirm=. or Contact_Attorney=. or Contact_Adjudicator=.) then legal_ind=-1;
-
-	
-	format EXPSR_TIER_DC_grp $30.;
-	if EXPSR_TIER_DC in ('FrstPrtyMedLwCmplx','FrstPrtyMedHiCmplx') then EXPSR_TIER_DC_grp = 'FrstPrtyMed';
-		else if EXPSR_TIER_DC in ('FrstPrtyPhysclDmgLwCmplx') then EXPSR_TIER_DC_grp = 'FrstPrtyPhysclDmgLwCmplx';
-		else if EXPSR_TIER_DC in ('FrstPrtyPhysclDmgHiCmplx') then EXPSR_TIER_DC_grp = 'FrstPrtyPhysclDmgHiCmplx';
-		else if EXPSR_TIER_DC in ('FrstPrtyCntntLwCmplx','FrstPrtyStrctrlDmgLwCmplx','LwCmplx','LossofUse') then EXPSR_TIER_DC_grp = 'LwCmplx';
-		else if EXPSR_TIER_DC in ('MediumCmplx') then EXPSR_TIER_DC_grp = 'MediumCmplx';
-		else if EXPSR_TIER_DC in ('HiCmplx','Indemnity','Medical','EmployersLiability') then EXPSR_TIER_DC_grp = 'HiCmplx';
-		else if EXPSR_TIER_DC in ('ThrdPrtyMedLwCmplx','ThrdPrtyMedHiCmplx') then EXPSR_TIER_DC_grp = 'ThrdPrtyMed';
-		else EXPSR_TIER_DC_grp = EXPSR_TIER_DC;
-
-	
-	format CT_SCAN_IN_temp 2.;
-	if CT_SCAN_IN = '' then CT_SCAN_IN_temp = -1;
-		else if CT_SCAN_IN = 'N' then CT_SCAN_IN_temp = 0;
-		else CT_SCAN_IN_temp = 1;
-	drop CT_SCAN_IN; 
- 	rename CT_SCAN_IN_temp=CT_SCAN_IN;
-
-	
-	format TIER_TYP_DC_grp $30.;
-	if TIER_TYP_DC not in ('MediumSeverity','LowSeverity') then TIER_TYP_DC_grp = 'HighSeverity';
-		else TIER_TYP_DC_grp = TIER_TYP_DC;
-
-	
-	format AGGR_LMT_Ind 2.;
-	if AGGR_LMT_AM = . then AGGR_LMT_Ind = 0; else AGGR_LMT_Ind = 1;
-
-	
-	ContactCount = min(ContactCount,20);
-
-	
-	format FLG_TYP_DC_Ind 2.;
-	if FLG_TYP_DC = '' then FLG_TYP_DC_Ind = -1;
-		else if FLG_TYP_DC = 'NeverFlagged' then FLG_TYP_DC_Ind = 0;
-		else FLG_TYP_DC_Ind = 1;
-
-	
-	format PRIM_BODY_PART_TYP_Ind 2.;	
-	if PRIM_BODY_PART_TYP_DC ='' then PRIM_BODY_PART_TYP_Ind=0;
-		else PRIM_BODY_PART_TYP_Ind = 1;
-
-	
-	format AdjusterRole $50.;
-	if Adjuster_Type in ('Sr Commercial Claims and Litigation Specialist','Commercial Liability Specialist') then AdjusterRole ='Commercial';
-		else AdjusterRole= Adjuster_Type; 
-
-		
-	format INSD_FLT_TYP_DC_grp $40.;
-	if INSD_FLT_TYP_DC in ('InsuredNotAtFault','OtherPartyAtFault') then INSD_FLT_TYP_DC_grp = 'OtherPartyAtFault';
-		else if INSD_FLT_TYP_DC in ('UnderInvestigation','DisputedLiability','Contributory') then INSD_FLT_TYP_DC_grp = 'UnderInvestigation';
-		else if INSD_FLT_TYP_DC = 'Accepted100PCT' then INSD_FLT_TYP_DC_grp = 'Accepted100PCT';
-		else if INSD_FLT_TYP_DC = 'InsuredAtFault' then INSD_FLT_TYP_DC_grp = 'InsuredAtFault';
-		else if INSD_FLT_TYP_DC = 'NoFault' then INSD_FLT_TYP_DC_grp = 'NoFault';
-		
-		else INSD_FLT_TYP_DC_grp = 'Missing_Other';
-
-	
-	format frst_iso_send_dt_Ind 2.;
-	if FRST_ISO_SEND_DT = .  then frst_iso_send_dt_Ind = 0; else frst_iso_send_dt_Ind = 1;
-
-	
-	format FNOL_SRVY_IN_temp 2.;
-	if FNOL_SRVY_IN = 'N' then FNOL_SRVY_IN_temp = 0; else FNOL_SRVY_IN_temp = 1;
-	drop FNOL_SRVY_IN; 
- 	rename FNOL_SRVY_IN_temp=FNOL_SRVY_IN;
-
-	
-	format TORT_OPT_Full_Ind 2.;	
-	if TORT_OPT_DC ='FullTort' then TORT_OPT_Full_Ind=1;
-		else if TORT_OPT_DC ='LimitedTort' then TORT_OPT_Full_Ind=0;
-		else TORT_OPT_Full_Ind = -1;
-
-	
-	format EXPSR_TYP_DC_grp $40.;
-	if EXPSR_TYP_DC in ('BodilyInjuryDamage') then EXPSR_TYP_DC_grp = 'BodilyInjuryDamage';
-		else if EXPSR_TYP_DC in ('MedPay','PIPDamages') then EXPSR_TYP_DC_grp = 'MP_PIPDamage';
-		else if EXPSR_TYP_DC in ('PropertyDamage') then EXPSR_TYP_DC_grp = 'PropertyDamage';
-		else if EXPSR_TYP_DC in ('VehicleDamage','VesselDamage') then EXPSR_TYP_DC_grp = 'VehVslDamage';
-		else if EXPSR_TYP_DC in ('TimeLoss','WCInjuryDamage','EmployerLiability') then EXPSR_TYP_DC_grp = 'WC_EPLIDamage';
-		else if EXPSR_TYP_DC in ('LossOfUseDamage') then EXPSR_TYP_DC_grp = 'LossOfUseDamage';
-		
-		else if EXPSR_TYP_DC in ('GeneralDamage') and AdjusterRole='Commercial' then EXPSR_TYP_DC_grp = 'GeneralDamage';
-		else EXPSR_TYP_DC_grp = 'Other';
-
-	
-	format LIEN_IN_temp 2.;	
-	if LIEN_IN = '' then LIEN_IN_temp = -1;	
-		else if LIEN_IN = 'N' then LIEN_IN_temp = 0;
-		else LIEN_IN_temp = 1;
-	drop LIEN_IN;	
-	rename LIEN_IN_temp=LIEN_IN;
-
-	
-	format AutoMidHighComplexity_Ind 2.;
-	if SGMNT_DC in ('AutoMidComplexity','AutoHighComplexity','') then AutoMidHighComplexity_Ind=1;
-		else AutoMidHighComplexity_Ind = 0;
-
-	
-	format LOSS_CAUS_DC_grp $25.;
-	if LOSS_CAUS_DC in('Collision2or3Veh') then LOSS_CAUS_DC_grp = 'Collision2or3Veh';
-		else if LOSS_CAUS_DC in('CollisionFourPlusVeh','CollisionFourPlusVehGrg') then LOSS_CAUS_DC_grp = 'CollisionFourPlusVeh'; 
-		else if LOSS_CAUS_DC in('CollisionClmntRearEndInsd') then LOSS_CAUS_DC_grp = 'CollisionClmntRearEndInsd';
-		else if LOSS_CAUS_DC in('CollisionInsdRearEndClmnt') then LOSS_CAUS_DC_grp = 'CollisionInsdRearEndClmnt';
-		else if substr(LOSS_CAUS_DC,1,9)='Collision' then LOSS_CAUS_DC_grp = 'CollisionOther';
-		else if LOSS_CAUS_DC in('TheftOfEntireVehicle','TheftMissingLost') then LOSS_CAUS_DC_grp = 'TheftOfEntireVehicle';
-		else if LOSS_CAUS_DC in('Weather') then LOSS_CAUS_DC_grp = 'Weather';
-		else LOSS_CAUS_DC_grp = 'Other';
-
-	format LC_CollisionMultiVeh 2.;
-	if LOSS_CAUS_DC_grp in('Collision2or3Veh','CollisionFourPlusVeh') then LC_CollisionMultiVeh=1;
-		else LC_CollisionMultiVeh=0;
-
-	
-	format HIT_AND_RUN_IN_temp 2.;	
-	if HIT_AND_RUN_IN = '' then HIT_AND_RUN_IN_temp = -1;	
-		else if HIT_AND_RUN_IN = 'N' then HIT_AND_RUN_IN_temp = 0;
-		else HIT_AND_RUN_IN_temp = 1;
-	drop HIT_AND_RUN_IN;	
-	rename HIT_AND_RUN_IN_temp=HIT_AND_RUN_IN;
-
-	
-	if JURIS_STATE_DC not in ('DC','IL','IN','KY','MD','NC','NY','OH','PA','TN','VA','WI','WV') then JURIS_STATE_DC = 'OUT';
-
-	
-	if JURIS_STATE_DC='OUT' then Out_Of_State_Ind=2;
-		else if USR_RPT_BRNCH_DC in ('Allentown') and JURIS_STATE_DC not in ('PA') then Out_Of_State_Ind = 1;
-		else if USR_RPT_BRNCH_DC in ('Canton','Columbus') and JURIS_STATE_DC not in ('OH') then Out_Of_State_Ind = 1;
-		else if USR_RPT_BRNCH_DC in ('Charlotte','Raleigh') and JURIS_STATE_DC not in ('NC') then Out_Of_State_Ind = 1;
-		else if USR_RPT_BRNCH_DC in ('Erie','Johnstown','Murrysville','Philadelphia','Pittsburgh','Harrisburg') and JURIS_STATE_DC not in ('PA') then Out_Of_State_Ind = 1;
-		else if USR_RPT_BRNCH_DC in ('Fort Wayne','Indiana') and JURIS_STATE_DC not in ('IN') then Out_Of_State_Ind = 1;
-		else if USR_RPT_BRNCH_DC in ('Hagerstown') and JURIS_STATE_DC not in ('MD') then Out_Of_State_Ind = 1;
-		else if USR_RPT_BRNCH_DC in ('Illinois') and JURIS_STATE_DC not in ('IL') then Out_Of_State_Ind = 1;
-		else if USR_RPT_BRNCH_DC in ('Kentucky') and JURIS_STATE_DC not in ('KY') then Out_Of_State_Ind = 1;
-		else if USR_RPT_BRNCH_DC in ('New York') and JURIS_STATE_DC not in ('NY') then Out_Of_State_Ind = 1;
-		else if USR_RPT_BRNCH_DC in ('Richmond','Roanoke','Waynesboro') and JURIS_STATE_DC not in ('VA') then Out_Of_State_Ind = 1;
-		else if USR_RPT_BRNCH_DC in ('Silver Spring') and JURIS_STATE_DC not in ('MD','DC') then Out_Of_State_Ind = 1;
-		else if USR_RPT_BRNCH_DC in ('Tennessee') and JURIS_STATE_DC not in ('TN') then Out_Of_State_Ind = 1;
-		else if USR_RPT_BRNCH_DC in ('West Virginia') and JURIS_STATE_DC not in ('WV') then Out_Of_State_Ind = 1;
-		else if USR_RPT_BRNCH_DC in ('Wisconsin') and JURIS_STATE_DC not in ('WI') then Out_Of_State_Ind = 1;
-
-		
-		else if USR_RPT_BRNCH_DC in ('Greater Pennsylvania Zone') and JURIS_STATE_DC not in ('PA') then Out_Of_State_Ind = 1;
-		else if USR_RPT_BRNCH_DC in ('North East Zone') and JURIS_STATE_DC not in ('DC','MD','NY','TN','PA','OH') then Out_Of_State_Ind = 1;
-		else if USR_RPT_BRNCH_DC in ('South West Zone') and JURIS_STATE_DC not in ('IL','IN','KY','NC','VA','WV','WI') then Out_Of_State_Ind = 1;
-
-		else Out_Of_State_Ind=0;
-
-	
-	format HO_PNTV_DMG_CNT_IN 2.;
-	if PNTV_DMG_CNT_IN = '' then HO_PNTV_DMG_CNT_IN = -1;
-		else if PNTV_DMG_CNT_IN = 'N' then HO_PNTV_DMG_CNT_IN = 0;
-		else HO_PNTV_DMG_CNT_IN = 1;
-
-	
-	Report_Lag = max(intck('dtday', LOSS_DT, CRT_DT),-1); 
-	Report_Lag = min(Report_Lag,30);
-	if Report_Lag=-1 then Report_Lag=30;
-
-	
-	format LC_Weather 2.;
-	if LOSS_CAUS_DC_grp='Weather' then LC_Weather=1;
-		else LC_Weather=0;
-
-	
-	format Claimant_Age 3.;
-	Claimant_Age = floor(YRDIF(datepart(BRTH_DT),datepart(RPT_DT),"AGE"));
-
-	if Claimant_Age = . then Claimant_Age = -1;
-		else if Claimant_Age < 0 then Claimant_Age=0;
-
-	Claimant_Age = min(Claimant_Age,80);
-
-	format Claimant_Under17_ind 2.;
-	if 0<=Claimant_Age<=16 then Claimant_Under17_ind = 1;
-		else Claimant_Under17_ind = 0;
-
-	
-	format LC_TheftOfEntireVehicle 2.;
-	if LOSS_CAUS_DC_grp='TheftOfEntireVehicle' then LC_TheftOfEntireVehicle=1;
-		else LC_TheftOfEntireVehicle=0; 
+/*11a. Remove dupes - A few dupes due to multiple Insured veh on accident - ok to restrict to one as the only difference is veh age*/
+Proc Sort
+	Data=Details Out=Details nodupkey;
+	by CLM_NR;
 run;
 
-
-data InternalServicesScored;
-	set InternalServicesScored;
-	FORMAT Cycle_Time 5.;
-	Cycle_Time = intck('dtday', Adj_Expo_StartDate, Expo_CloseDate);
+/*11b. Drop a few columns*/
+data Details (DROP=row_number CLM_SUB_STRT CLM_NTRL_ID);
+	set Details;
 run;
 
+/*11c. Replace null numeric fields with 0*/
+data Details;
+	set Details;
+	array variablesOfInterest _numeric_;
 
+	do over variablesOfInterest;
+		if variablesOfInterest=. then
+			variablesOfInterest=0;
+	end;
+run;
+
+/*PROC EXPORT DATA = Details*/
+/*	OUTFILE= '/ere/local/shared/actuarial/Share/Claims/WPC/TESTING 2/Subrogation/2024/05-29-2024/SubroScoredClaims.csv'*/
+/*	DBMS=csv REPLACE;*/
+/*RUN;*/
+
+
+/*12. Export Subro Claims for Scoring*/
 %macro ExportCustom();
+	%if &flag. = 1 %then
+		%do;
+			/* excel output */
+			proc export data=Details
+				outfile="/ere/local/shared/actuarial/Share/Claims/WPC/Subrogation/executable/Output/SubroScoredClaims.csv"
+				dbms=csv
+				replace;
+			run;
 
-%if &flag. = 1 %then %do;
-	PROC EXPORT DATA= InternalServicesScored
-		OUTFILE= "/ere/local/shared/actuarial/Share/Claims/WPC/Liability/executable/Output/InternalServicesScored.csv"
-		DBMS=CSV REPLACE;
-	RUN;
-%end;
-%else %do;
-	PROC EXPORT DATA= InternalServicesScored
-		OUTFILE= "&output_path_csv/InternalServicesScored.csv"
-		DBMS=CSV REPLACE;
-	RUN;
-%end;
+		%end;
+	%else
+		%do;
+			/* excel output */
+			proc export data=Details
+				outfile="&output_path_csv/SubroScoredClaims.csv"
+				dbms=csv
+				replace;
+			run;
 
+		%end;
 %mend ExportCustom;
 
 %ExportCustom();
-
-
-data LiabAdj.InternalServicesScored;
-	set InternalServicesScored;
-run;
-
-
-
