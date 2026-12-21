@@ -1,4 +1,4 @@
-
+/* 2 Model Score Code v3 - Subro - UPDATED FIELDS REV4 FINAL.sas */
 LIBNAME CCDS ORACLE PATH=CDEP1 SCHEMA=BRFADM Authdomain=Oracle_Auth_CCDS;
 %let refresh_output_path=/ere/local/shared/actuarial/Modeling/Claims/Resource Capacity/Subrogation Adjuster/2026 Refresh/Outputs;
 
